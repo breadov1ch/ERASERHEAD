@@ -28,6 +28,7 @@ export default function AdminPanel() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
+  const [creatingTtnOrderId, setCreatingTtnOrderId] = useState(null);
 
   // Пользователи
   const [users, setUsers] = useState([]);
@@ -154,6 +155,42 @@ export default function AdminPanel() {
       console.error(err);
     } finally {
       setLoadingOrders(false);
+    }
+  };
+
+  // 2.0 Быстрое создание ТТН Новой Почты из таблицы (1 заказ = 1 ТТН)
+  const handleQuickCreateTtn = async (order) => {
+    const defaultPhone = order.phone || '0669368037';
+    setCreatingTtnOrderId(order.id);
+    try {
+      let res = await fetch(`${API_URL}/api/delivery/create-ttn`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          orderId: order.id,
+          recipientPhone: defaultPhone,
+          weightGrams: order.totalWeight || 100,
+          recipientCity: order.deliveryCity,
+          recipientAddressOrBranch: order.deliveryBranch || order.streetAddress
+        })
+      });
+
+      let data = await res.json();
+
+      if (res.ok && data.success) {
+        showNotify(`ТТН ${data.trackingNumber} закріплено за замовленням #${order.id}!`);
+        fetchOrders();
+      } else {
+        alert(data.message || 'Помилка при створенні ТТН');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Помилка звернення до сервера');
+    } finally {
+      setCreatingTtnOrderId(null);
     }
   };
 
@@ -880,6 +917,31 @@ export default function AdminPanel() {
                                 🎟️ Промокод: {o.promoCode} (-{o.discountSum || 0} ₴)
                               </div>
                             )}
+                            {o.trackingNumber && (
+                              <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
+                                <span className="bg-amber-950/60 text-amber-300 border border-amber-500/60 px-2 py-0.5 font-bold tracking-wider select-all">
+                                  📦 {o.trackingNumber}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(o.trackingNumber);
+                                    showNotify(`ТТН ${o.trackingNumber} скопійовано!`);
+                                  }}
+                                  className="text-[10px] text-zinc-400 hover:text-white underline cursor-pointer"
+                                >
+                                  Копіювати
+                                </button>
+                                <a
+                                  href={`/track/${o.trackingNumber}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[10px] text-amber-400 hover:underline"
+                                >
+                                  Відстежити ↗
+                                </a>
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td className="p-3.5 font-mono text-sm font-bold text-white">
@@ -914,6 +976,24 @@ export default function AdminPanel() {
                         </td>
                         <td className="p-3.5 text-right font-mono">
                           <div className="flex items-center justify-end gap-2">
+                            {o.trackingNumber ? (
+                              <button
+                                onClick={() => window.open(`/track/${o.trackingNumber}`, '_blank')}
+                                className="border border-amber-500/80 bg-amber-950/40 hover:bg-amber-400 hover:text-black text-amber-300 px-2.5 py-1 text-xs uppercase cursor-pointer transition-colors font-bold"
+                                title="Відстежити посилку"
+                              >
+                                📦 ТТН
+                              </button>
+                            ) : (
+                              <button
+                                disabled={creatingTtnOrderId === o.id}
+                                onClick={() => handleQuickCreateTtn(o)}
+                                className="border border-amber-400 bg-amber-400 hover:bg-amber-300 text-black font-black px-2.5 py-1 text-xs uppercase cursor-pointer transition-colors shadow-md disabled:opacity-50"
+                                title="Створити ТТН Нова Пошта"
+                              >
+                                {creatingTtnOrderId === o.id ? '...' : '⚡ Створити ТТН'}
+                              </button>
+                            )}
                             <button
                               onClick={() => navigate(`/admin/order/${o.id}`)}
                               className="border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-1 text-xs uppercase cursor-pointer"

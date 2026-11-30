@@ -14,13 +14,15 @@ namespace lynchism.Controllers
         private readonly MyDbContext _context;
         private readonly IConfiguration _config;
         private readonly EmailService _emailService;
+        private readonly OrderService _orderService;
 
-        public PaymentController(WayForPayService wayForPayService, MyDbContext context, IConfiguration config, EmailService emailService)
+        public PaymentController(WayForPayService wayForPayService, MyDbContext context, IConfiguration config, EmailService emailService, OrderService orderService)
         {
             _wayForPayService = wayForPayService;
             _context = context;
             _config = config;
             _emailService = emailService;
+            _orderService = orderService;
         }
 
         [HttpGet("wayforpay-params/{orderId}")]
@@ -164,6 +166,9 @@ namespace lynchism.Controllers
                         await _context.SaveChangesAsync();
                         Console.WriteLine($"[WayForPay Return] Order #{orderId} updated to status '{order.Status}'");
 
+                        // Асинхронно формуємо ТТН Нової Пошти у фоні
+                        _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
+
                         if (order.Client != null && !string.IsNullOrWhiteSpace(order.Client.Email))
                         {
                             _ = Task.Run(() => _emailService.SendOrderConfirmationEmailAsync(order.Client.Email, order.Client.Name, order.Id, order.Sum));
@@ -281,6 +286,9 @@ namespace lynchism.Controllers
                             order.Status = isCod ? "Prepaid_Deposit" : "Paid";
                             await _context.SaveChangesAsync();
                             Console.WriteLine($"[WayForPay] Order #{orderId} status set to {order.Status}!");
+
+                            // Асинхронно формуємо ТТН Нової Пошти у фоні
+                            _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
                         }
                     }
                 }
@@ -312,6 +320,9 @@ namespace lynchism.Controllers
 
             order.Status = isCod ? "Prepaid_Deposit" : "Paid";
             await _context.SaveChangesAsync();
+
+            // Асинхронно формуємо ТТН Нової Пошти у фоні
+            _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
 
             // Отправляем письмо с подтверждением оплаты
             if (order.Client != null && !string.IsNullOrWhiteSpace(order.Client.Email))

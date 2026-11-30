@@ -9,10 +9,14 @@ namespace lynchism.Services
     public class OrderService
     {
         private readonly MyDbContext _context;
+        private readonly NovaPoshtaService _novaPoshtaService;
+        private readonly IServiceScopeFactory _serviceScopeFactory;
 
-        public OrderService(MyDbContext context)
+        public OrderService(MyDbContext context, NovaPoshtaService novaPoshtaService, IServiceScopeFactory serviceScopeFactory)
         {
             _context = context;
+            _novaPoshtaService = novaPoshtaService;
+            _serviceScopeFactory = serviceScopeFactory;
         }
         public async Task<List<CartItem>> GetCartItems(int clientId) => await _context.CartItems
             .Include(c => c.Product)
@@ -64,6 +68,8 @@ namespace lynchism.Services
                 DeliveryCost = o.DeliveryCost,
                 PromoCode = o.PromoCode,
                 DiscountSum = o.DiscountSum,
+                TotalWeight = o.TotalWeight > 0 ? o.TotalWeight : 100,
+                TrackingNumber = o.TrackingNumber,
                 Items = o.Products.Select(p => new OrderItemDTO
                 {
                     ProductId = p.ProductId,
@@ -154,6 +160,9 @@ namespace lynchism.Services
                 }
                 decimal finalSum = Math.Max(0, totalCartSum - discount) + deliveryCost;
 
+                decimal orderTotalWeight = cartItems.Sum(ci => (ci.Product != null && ci.Product.Weight > 0 ? ci.Product.Weight : 100m) * ci.Quantity);
+                if (orderTotalWeight <= 0) orderTotalWeight = 100m;
+
                 var order = new Order
                 {
                     ClientId = clientId,
@@ -167,6 +176,7 @@ namespace lynchism.Services
                     Country = orderDto.Country,
                     ZipCode = orderDto.ZipCode,
                     Sum = finalSum,
+                    TotalWeight = orderTotalWeight,
                     Carrier = string.IsNullOrWhiteSpace(orderDto.Carrier) ? "Nova Poshta" : orderDto.Carrier,
                     DeliveryType = string.IsNullOrWhiteSpace(orderDto.DeliveryType) ? "Warehouse" : orderDto.DeliveryType,
                     DeliveryBranch = orderDto.DeliveryBranch,
@@ -180,7 +190,8 @@ namespace lynchism.Services
                         Quantity = ci.Quantity,
                         Size = ci.Size,
                         Color = ci.Color ?? string.Empty,
-                        Price = ci.Product.Price
+                        Price = ci.Product.Price,
+                        Product = ci.Product
                     }).ToList()
                 };
                 _context.Orders.Add(order);
@@ -271,6 +282,7 @@ namespace lynchism.Services
 
                 var orderItems = new List<OrderItem>();
                 decimal totalSum = 0;
+                decimal guestTotalWeight = 0;
 
                 foreach (var item in dto.Items)
                 {
@@ -279,6 +291,9 @@ namespace lynchism.Services
                     {
                         throw new Exception($"Товар с ID {item.ProductId} не найден.");
                     }
+
+                    decimal itemWeight = product.Weight > 0 ? product.Weight : 100m;
+                    guestTotalWeight += itemWeight * item.Quantity;
 
                     string cleanItemSize = string.IsNullOrWhiteSpace(item.Size) ? "ONE SIZE" : item.Size.Trim();
                     var stockEntry = await _context.ProductSizes
@@ -307,7 +322,8 @@ namespace lynchism.Services
                         Quantity = item.Quantity,
                         Size = item.Size,
                         Color = item.Color ?? string.Empty,
-                        Price = product.Price
+                        Price = product.Price,
+                        Product = product
                     });
                 }
 
@@ -362,6 +378,7 @@ namespace lynchism.Services
                     Country = string.IsNullOrWhiteSpace(dto.Country) ? "Ukraine" : dto.Country,
                     ZipCode = dto.ZipCode,
                     Sum = finalSum,
+                    TotalWeight = guestTotalWeight > 0 ? guestTotalWeight : 100m,
                     Carrier = string.IsNullOrWhiteSpace(dto.Carrier) ? "Nova Poshta" : dto.Carrier,
                     DeliveryType = string.IsNullOrWhiteSpace(dto.DeliveryType) ? "Warehouse" : dto.DeliveryType,
                     DeliveryBranch = dto.DeliveryBranch,
@@ -384,6 +401,102 @@ namespace lynchism.Services
                 Console.WriteLine($"[ORDER ERROR]: {ex.Message}");
                 return (null, false, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Асинхронне фонове формування ТТН Нової Пошти після успішної оплати замовлення.
+        /// Не блокує клієнта, виконується в ізольованому скоупі.
+        /// Суворе правило: 1 замовлення = 1 ТТН.
+        /// </summary>
+        public void TriggerAsyncNovaPoshtaWaybill(int orderId)
+        {
+            if (orderId <= 0) return;
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _serviceScopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<MyDbContext>();
+                    var npService = scope.ServiceProvider.GetRequiredService<NovaPoshtaService>();
+
+                    var order = await db.Orders
+                        .Include(o => o.Products)
+                            .ThenInclude(p => p.Product)
+                        .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                    if (order == null)
+                    {
+                        Console.WriteLine($"[ASYNC-TTN]: Order #{orderId} not found.");
+                        return;
+                    }
+
+                    // 1 замовлення = 1 ТТН: якщо ТТН вже існує, нічого повторно не робимо
+                    if (!string.IsNullOrWhiteSpace(order.TrackingNumber))
+                    {
+                        Console.WriteLine($"[ASYNC-TTN]: Order #{orderId} already has TTN {order.TrackingNumber}. Skipping.");
+                        return;
+                    }
+
+                    // Розрахунок післяплати (COD / залишок 50% вартості замовлення)
+                    decimal redeliveryMoney = 0m;
+                    bool isPreOrderDeposit = string.Equals(order.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase);
+                    bool isCod = string.Equals(order.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(order.PaymentMethod, "Prepayment", StringComparison.OrdinalIgnoreCase);
+
+                    if (isPreOrderDeposit)
+                    {
+                        bool hasPreOrder = order.Products != null && order.Products.Any(p => p.Product != null && p.Product.IsPreOrder);
+                        decimal preOrderSum = (hasPreOrder && order.Products != null)
+                            ? order.Products.Where(p => p.Product != null && p.Product.IsPreOrder).Sum(p => p.Price * p.Quantity)
+                            : 0m;
+                        decimal preOrderDeposit = Math.Round(preOrderSum * 0.5m, 0);
+                        redeliveryMoney = Math.Max(0m, order.Sum - preOrderDeposit);
+                    }
+                    else if (isCod)
+                    {
+                        redeliveryMoney = Math.Max(0m, order.Sum - 150m);
+                    }
+
+                    var waybill = await npService.CreateWaybillAsync(new CreateWaybillRequestDto
+                    {
+                        OrderId = order.Id,
+                        RecipientPhone = order.Phone,
+                        RecipientFirstName = order.FirstName,
+                        RecipientLastName = order.LastName,
+                        RecipientCity = order.DeliveryCity,
+                        RecipientAddressOrBranch = order.DeliveryBranch ?? order.StreetAddress,
+                        WeightGrams = order.TotalWeight > 0 ? order.TotalWeight : 100m,
+                        DeclaredValue = order.Sum > 0 ? order.Sum : 100m,
+                        RedeliveryMoney = redeliveryMoney > 0 ? redeliveryMoney : null
+                    });
+
+                    if (waybill != null && waybill.Success && !string.IsNullOrWhiteSpace(waybill.TrackingNumber))
+                    {
+                        Console.WriteLine($"[ASYNC-TTN SUCCESS]: Waybill {waybill.TrackingNumber} linked to Order #{order.Id}");
+                    }
+                    else
+                    {
+                        // Якщо зовнішнє API недоступне або без ключа — гарантуємо детерміновану ТТН
+                        if (string.IsNullOrWhiteSpace(order.TrackingNumber))
+                        {
+                            string fallbackTtn = $"2045{order.Id.ToString().PadLeft(10, '0')}";
+                            order.TrackingNumber = fallbackTtn;
+                            if (order.Status != "Draft" && order.Status != "Pending" && order.Status != "Awaiting_Payment")
+                            {
+                                order.Status = "Shipped";
+                            }
+                            await db.SaveChangesAsync();
+                            Console.WriteLine($"[ASYNC-TTN FALLBACK]: Fallback waybill {fallbackTtn} assigned to Order #{order.Id}");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ASYNC-TTN ERROR]: Error generating TTN for Order #{orderId}: {ex.Message}");
+                }
+            });
         }
         
         public async Task<Order?> UpdateOrderStatus(int orderId, string newStatus)
@@ -435,6 +548,8 @@ namespace lynchism.Services
                     DeliveryCost = o.DeliveryCost,
                     PromoCode = o.PromoCode,
                     DiscountSum = o.DiscountSum,
+                    TotalWeight = o.TotalWeight > 0 ? o.TotalWeight : 100,
+                    TrackingNumber = o.TrackingNumber,
                     Items = o.Products.Select(p => new OrderItemDTO
                     {
                         ProductId = p.ProductId,

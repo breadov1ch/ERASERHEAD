@@ -19,6 +19,8 @@ namespace lynchism.DTO
         public decimal DeliveryCost { get; set; } = 0;
         public string? PromoCode { get; set; }
         public decimal DiscountSum { get; set; } = 0;
+        public decimal TotalWeight { get; set; } = 100;
+        public string? TrackingNumber { get; set; }
         public List<OrderItemDTO> Items { get; set; } = new();
     }
 }

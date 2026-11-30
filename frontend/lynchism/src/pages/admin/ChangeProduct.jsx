@@ -73,6 +73,7 @@ export default function ChangeProduct() {
     imageURL: '',
     images: [],
     sizes: [],
+    weight: 100,
     isPreOrder: false
   });
 
@@ -141,6 +142,7 @@ export default function ChangeProduct() {
         newDurationDays: daysRemaining,
         gender: data.gender || 'Unisex',
         isPreOrder: Boolean(data.isPreOrder),
+        weight: data.weight > 0 ? data.weight : 100,
         images: data.images || (data.imageURL ? [data.imageURL] : []),
         sizes: data.sizes || []
       });
@@ -334,6 +336,7 @@ export default function ChangeProduct() {
       oldPrice: product.oldPrice ? parseFloat(product.oldPrice) : null,
       isNew: Boolean(product.isNew),
       newUntil: finalNewUntil,
+      weight: parseFloat(product.weight) || 100,
       imageURL: product.images[0] || product.imageURL || '',
       images: product.images.length > 0 ? product.images : (product.imageURL ? [product.imageURL] : []),
       sizes: product.sizes,
@@ -543,6 +546,37 @@ export default function ChangeProduct() {
                 </div>
                 <span className="text-[10px] text-zinc-500 font-mono mt-1 block">
                   Если указана и выше текущей цены — на сайте старая цена будет зачеркнута красным и появится ярлык скидки.
+                </span>
+              </div>
+
+              {/* Вес товара для Новой Почты */}
+              <div className="border border-zinc-800 p-3 bg-[#111111]">
+                <div className="flex justify-between items-center mb-1">
+                  <label className="text-xs text-amber-400 font-mono font-bold uppercase">
+                    Вага товару (грами) *
+                  </label>
+                  <span className="text-[10px] text-zinc-400 font-mono font-bold">
+                    {((parseFloat(product.weight) || 100) / 1000).toFixed(2)} кг
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    type="number"
+                    name="weight"
+                    required
+                    min="10"
+                    step="10"
+                    value={product.weight || 100}
+                    onChange={handleChange}
+                    placeholder="100"
+                    className="w-full bg-black border border-zinc-800 p-2.5 text-xs text-white font-mono outline-none focus:border-zinc-500 pr-14"
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs text-amber-400 font-mono font-bold">
+                    г (g)
+                  </span>
+                </div>
+                <span className="text-[10px] text-zinc-500 font-mono mt-1 block">
+                  Вказуйте вагу речі у грамах. Для Нової Пошти використовується при створенні накладних (ТТН). За замовчуванням: 100г.
                 </span>
               </div>
             </div>

@@ -161,6 +161,7 @@ const Header = ({ cartCount }) => {
   const navItems = [
     { name: t("nav_home"), path: '/' },
     { name: t("nav_catalog"), path: '/catalog' },
+    { name: loc('Трекінг', 'Tracking', 'Трекинг'), path: '/tracking' },
     { name: t("nav_about"), path: '/about' },
   ];
 

@@ -355,8 +355,11 @@ export default function OrderPostPage({ removeItem }) {
       const createdOrderId = data.orderId;
 
       // Запускаем оплату через WayForPay
-      startWayForPayPayment({
+      await startWayForPayPayment({
         orderId: createdOrderId,
+        onWidgetOpened: () => {
+          setSubmitting(false);
+        },
         onApproved: async () => {
           try {
             await fetch(`${API_URL}/Payment/mark-paid/${createdOrderId}`, { method: "POST" });
@@ -409,7 +412,7 @@ export default function OrderPostPage({ removeItem }) {
           const targetUrl = `/confirmation/${createdOrderId}?paid=1&status=Approved`;
           window.location.href = targetUrl;
         },
-        onError: async () => {
+        onError: async (err) => {
           try {
             await fetch(`${API_URL}/Order/cancel-pending/${createdOrderId}`, { method: "DELETE" });
           } catch (e) { }

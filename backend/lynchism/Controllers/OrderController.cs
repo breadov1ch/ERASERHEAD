@@ -85,7 +85,9 @@ namespace lynchism.Controllers
                 deliveryCity = order.DeliveryCity,
                 deliveryCost = order.DeliveryCost,
                 promoCode = order.PromoCode,
-                discountSum = order.DiscountSum
+                discountSum = order.DiscountSum,
+                trackingNumber = order.TrackingNumber,
+                totalWeight = order.TotalWeight > 0 ? order.TotalWeight : 100
             });
         }
 

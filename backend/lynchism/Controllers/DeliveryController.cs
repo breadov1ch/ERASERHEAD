@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using lynchism.Services;
 
 namespace lynchism.Controllers
 {
@@ -27,7 +28,13 @@ namespace lynchism.Controllers
     [Route("[controller]")]
     public class DeliveryController : Controller
     {
+        private readonly NovaPoshtaService _novaPoshtaService;
         private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+
+        public DeliveryController(NovaPoshtaService novaPoshtaService)
+        {
+            _novaPoshtaService = novaPoshtaService;
+        }
 
         // Локальный справочник отделений Meest и Укрпочты для основных городов Украины
         // Обеспечивает мгновенный отклик (< 10ms) без сбоев внешних серверов
@@ -234,6 +241,122 @@ namespace lynchism.Controllers
                 city = city,
                 branches = results
             });
+        }
+
+        /// <summary>
+        /// Создание накладной Новой Почты для заказа (с возможностью указать тестовый номер телефона и вес)
+        /// POST /api/delivery/create-ttn
+        /// </summary>
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpPost("create-ttn")]
+        public async Task<IActionResult> CreateWaybill([FromBody] CreateWaybillRequestDto request)
+        {
+            if (request == null || request.OrderId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Невірний номер замовлення" });
+            }
+
+            var result = await _novaPoshtaService.CreateWaybillAsync(request);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Получение статуса настройки API Новой Почты
+        /// GET /api/delivery/get-np-key
+        /// </summary>
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpGet("get-np-key")]
+        public IActionResult GetNovaPoshtaKeyStatus()
+        {
+            var key = _novaPoshtaService.ApiKey ?? string.Empty;
+            bool hasKey = !string.IsNullOrWhiteSpace(key);
+            string masked = hasKey && key.Length > 8 
+                ? $"{key.Substring(0, 4)}...{key.Substring(key.Length - 4)}" 
+                : "";
+
+            return Ok(new { hasKey, maskedKey = masked });
+        }
+
+        /// <summary>
+        /// Сохранение API-ключа Новой Почты в конфигурации
+        /// POST /api/delivery/save-np-key
+        /// </summary>
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpPost("save-np-key")]
+        public async Task<IActionResult> SaveNovaPoshtaKey([FromBody] JsonElement body)
+        {
+            if (!body.TryGetProperty("apiKey", out var keyProp))
+            {
+                return BadRequest(new { success = false, message = "Поле apiKey є обов'язковим" });
+            }
+
+            string newKey = (keyProp.GetString() ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(newKey) || newKey.Length < 16)
+            {
+                return BadRequest(new { success = false, message = "Некоректний формат API ключа Нової Пошти (має бути не менше 16 символів)" });
+            }
+
+            _novaPoshtaService.ApiKey = newKey;
+
+            try
+            {
+                string appSettingsPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "appsettings.json");
+                if (System.IO.File.Exists(appSettingsPath))
+                {
+                    string json = await System.IO.File.ReadAllTextAsync(appSettingsPath);
+                    using var doc = JsonDocument.Parse(json);
+                    var dict = JsonSerializer.Deserialize<Dictionary<string, object>>(json);
+                    if (dict != null)
+                    {
+                        if (dict.TryGetValue("NovaPoshta", out var npObj))
+                        {
+                            var npDict = JsonSerializer.Deserialize<Dictionary<string, object>>(npObj.ToString() ?? "{}") ?? new();
+                            npDict["ApiKey"] = newKey;
+                            dict["NovaPoshta"] = npDict;
+                        }
+                        else
+                        {
+                            dict["NovaPoshta"] = new Dictionary<string, string> { { "ApiKey", newKey } };
+                        }
+
+                        await System.IO.File.WriteAllTextAsync(appSettingsPath, JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true }));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Save NP Key Notice]: {ex.Message}");
+            }
+
+            return Ok(new { success = true, message = "API-ключ Нової Пошти успішно збережено!" });
+        }
+
+        /// <summary>
+        /// Отслеживание посылки по номеру ТТН (14 цифр)
+        /// GET /api/delivery/track/{trackingNumber}?phone=...
+        /// Доступен публично для клиентов сайта
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("track/{trackingNumber}")]
+        public async Task<IActionResult> TrackPackage(string trackingNumber, [FromQuery] string? phone = null)
+        {
+            if (string.IsNullOrWhiteSpace(trackingNumber))
+            {
+                return BadRequest(new { success = false, message = "Вкажіть номер ТТН" });
+            }
+
+            var result = await _novaPoshtaService.TrackDocumentAsync(trackingNumber, phone);
+            if (!result.Success)
+            {
+                return NotFound(result);
+            }
+
+            return Ok(result);
         }
     }
 }

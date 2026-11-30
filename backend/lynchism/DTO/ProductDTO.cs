@@ -20,6 +20,7 @@ namespace lynchism.DTO
         public decimal? OldPrice { get; set; }
         public bool IsNew { get; set; } = false;
         public DateTime? NewUntil { get; set; }
+        public decimal Weight { get; set; } = 100;
         public List<ProductSize>? Sizes { get; set; }
     }
 }

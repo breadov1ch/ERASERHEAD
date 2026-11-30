@@ -1,7 +1,7 @@
 import { API_URL } from "./config";
 
 /**
- * Загружает скрипт виджета WayForPay
+ * Завантажує скрипт віджета WayForPay з таймаутом і захистом від зависання
  */
 export const loadWayForPayScript = () => {
   return new Promise((resolve, reject) => {
@@ -10,44 +10,59 @@ export const loadWayForPayScript = () => {
       return;
     }
 
+    const timeoutId = setTimeout(() => {
+      reject(new Error("Таймаут завантаження віджета WayForPay (використовуємо прямий перехід)"));
+    }, 2500);
+
     const existingScript = document.getElementById("wayforpay-script");
     if (existingScript) {
-      existingScript.addEventListener("load", () => resolve(window.Wayforpay));
-      existingScript.addEventListener("error", reject);
-      return;
+      try {
+        existingScript.remove();
+      } catch (e) {}
     }
 
     const script = document.createElement("script");
     script.id = "wayforpay-script";
     script.src = "https://secure.wayforpay.com/server/pay-widget.js";
     script.async = true;
-    script.onload = () => resolve(window.Wayforpay);
-    script.onerror = () => reject(new Error("Не удалось загрузить платежный шлюз WayForPay"));
+    script.onload = () => {
+      clearTimeout(timeoutId);
+      if (window.Wayforpay) {
+        resolve(window.Wayforpay);
+      } else {
+        reject(new Error("Wayforpay script loaded without constructor"));
+      }
+    };
+    script.onerror = () => {
+      clearTimeout(timeoutId);
+      reject(new Error("Не вдалося завантажити платіжний віджет WayForPay"));
+    };
     document.body.appendChild(script);
   });
 };
 
 /**
- * Получает параметры платежа с бэкенда и запускает виджет оплаты WayForPay
+ * Отримує параметри платежу з бекенду та запускає віджет оплати WayForPay або прямий перехід
  */
 export const startWayForPayPayment = async ({
   orderId,
   onApproved,
   onDeclined,
   onPending,
-  onError
+  onError,
+  onWidgetOpened
 }) => {
   try {
     const clientOrigin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
     const res = await fetch(`${API_URL}/Payment/wayforpay-params/${orderId}?clientUrl=${encodeURIComponent(clientOrigin)}`);
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(errText || "Ошибка при генерации счета WayForPay");
+      throw new Error(errText || "Помилка при генерації рахунку WayForPay");
     }
 
     const paymentData = await res.json();
 
-    // Пытаемся загрузить интерактивный виджет WayForPay
+    // Спроба запустити інтерактивний віджет WayForPay
     try {
       await loadWayForPayScript();
       if (window.Wayforpay) {
@@ -85,13 +100,20 @@ export const startWayForPayPayment = async ({
             window.location.href = `/confirmation/${orderId}?paid=1&status=Approved`;
           }
         );
+
+        if (onWidgetOpened) {
+          try { onWidgetOpened(); } catch (e) {}
+        }
         return;
       }
     } catch (widgetErr) {
       console.warn("WayForPay widget error, falling back to direct redirect form:", widgetErr);
     }
 
-    // Резервный вариант: стандартная HTML-форма с автоматической отправкой
+    // Резервний варіант (якщо віджет заблокований AdBlock або браузером): пряма форма на платіжний шлюз
+    if (onWidgetOpened) {
+      try { onWidgetOpened(); } catch (e) {}
+    }
     submitWayForPayForm(paymentData);
   } catch (err) {
     console.error("WayForPay payment error:", err);
@@ -100,7 +122,7 @@ export const startWayForPayPayment = async ({
 };
 
 /**
- * Создает и отправляет POST форму напрямую на шлюз WayForPay
+ * Створює та відправляє POST-форму напряму на офіційний шлюз WayForPay
  */
 export const submitWayForPayForm = (data) => {
   const form = document.createElement("form");

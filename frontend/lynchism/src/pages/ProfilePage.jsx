@@ -27,6 +27,7 @@ export default function ProfilePage() {
   const [pwdMsg, setPwdMsg] = useState({ text: '', isError: false });
   const [profileMsg, setProfileMsg] = useState('');
   const [imgError, setImgError] = useState(false);
+  const [copiedTtnId, setCopiedTtnId] = useState(null);
 
   const navigate = useNavigate();
   const { t, lang, loc } = useTranslation();
@@ -112,6 +113,26 @@ export default function ProfilePage() {
     fetchMe();
     fetchOrders();
   }, [navigate]);
+
+  // Автоматичне опитування замовлень, якщо є оплачене замовлення без ТТН (фоновий генератор ТТН)
+  useEffect(() => {
+    const hasPaidPendingTtn = orders.some(o => 
+      (o.status === 'Paid' || o.status === 'Prepaid_Deposit') && !o.trackingNumber
+    );
+
+    if (!hasPaidPendingTtn) return;
+
+    let attempts = 0;
+    const interval = setInterval(() => {
+      attempts += 1;
+      fetchOrders();
+      if (attempts >= 5) {
+        clearInterval(interval);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [orders]);
 
   const handleUpdateProfile = async (updatedFields) => {
     const token = localStorage.getItem('access_token');
@@ -461,11 +482,22 @@ export default function ProfilePage() {
                       className="p-5 flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none"
                     >
                       <div className="space-y-1">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <span className="text-sm font-bold text-white tracking-widest">
                             #{order.id.toString().padStart(6, '0')}
                           </span>
                           {getStatusBadge(order.status)}
+                          {order.trackingNumber ? (
+                            <span className="border border-amber-500/70 bg-amber-950/40 text-amber-300 text-[11px] px-2 py-0.5 tracking-wider font-mono font-bold flex items-center gap-1">
+                              <span>📦 ТТН:</span>
+                              <span className="tracking-widest">{order.trackingNumber}</span>
+                            </span>
+                          ) : (order.status === 'Paid' || order.status === 'Prepaid_Deposit') ? (
+                            <span className="border border-amber-500/40 bg-zinc-900 text-amber-400 text-[10px] px-2 py-0.5 tracking-wider font-mono flex items-center gap-1.5 animate-pulse">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                              <span>{loc('ФОРМУЄМО ТТН...', 'GENERATING TTN...', 'ФОРМИРУЕМ ТТН...')}</span>
+                            </span>
+                          ) : null}
                         </div>
                         <span className="text-[11px] text-zinc-400 block uppercase tracking-wider">
                           {loc('Дата:', 'Date:', 'Дата:')} {formattedDate}
@@ -538,6 +570,71 @@ export default function ProfilePage() {
                             )}
                           </div>
                         </div>
+
+                        {/* Блок трекінгу посилки (ТТН) */}
+                        {order.trackingNumber ? (
+                          <div className="bg-[#101010] border border-amber-500/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span className="text-[11px] uppercase tracking-widest text-amber-400 font-bold">
+                                  {loc('ТТН НОВОЇ ПОШТИ', 'NOVA POSHTA TRACKING', 'ТТН НОВОЙ ПОЧТЫ')}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+                                <span className="text-lg sm:text-xl font-bold font-mono tracking-wider text-white select-all">
+                                  {order.trackingNumber}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigator.clipboard.writeText(order.trackingNumber);
+                                    setCopiedTtnId(order.id);
+                                    setTimeout(() => setCopiedTtnId(null), 2000);
+                                  }}
+                                  className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white px-2.5 py-1 border border-zinc-700 transition-colors cursor-pointer"
+                                  title={loc('Скопіювати ТТН', 'Copy TTN', 'Скопировать ТТН')}
+                                >
+                                  {copiedTtnId === order.id ? '✓ ' + loc('Скопійовано!', 'Copied!', 'Скопировано!') : '📋 ' + loc('Копіювати', 'Copy', 'Копировать')}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/track/${order.trackingNumber}`);
+                                }}
+                                className="bg-amber-400 hover:bg-amber-300 text-black px-4 py-2 text-xs font-black uppercase tracking-wider font-mono cursor-pointer transition-colors shadow-md"
+                              >
+                                {loc('ВІДСТЕЖИТИ ЗАМОВЛЕННЯ →', 'TRACK ORDER →', 'ОТСЛЕДИТЬ ЗАКАЗ →')}
+                              </button>
+                              <a
+                                href={`https://novaposhta.ua/tracking/?cargo_number=${order.trackingNumber}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider font-mono transition-colors"
+                              >
+                                {loc('НОВА ПОШТА ↗', 'NOVA POSHTA ↗', 'НОВАЯ ПОЧТА ↗')}
+                              </a>
+                            </div>
+                          </div>
+                        ) : (order.status === 'Paid' || order.status === 'Prepaid_Deposit') ? (
+                          <div className="bg-[#121212] border border-amber-500/40 p-3.5 flex items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 bg-amber-400 rounded-full animate-ping"></span>
+                              <span className="text-amber-400 font-bold uppercase tracking-wider">
+                                {loc('Оплата підтверджена // Автоматично формуємо ТТН Нової Пошти...', 'Payment confirmed // Generating Nova Poshta TTN...', 'Оплата подтверждена // Автоматически формируем ТТН Новой Почты...')}
+                              </span>
+                            </div>
+                            <span className="text-zinc-500 text-[11px] font-mono">
+                              {loc('Оновиться автоматично', 'Updates automatically', 'Обновится автоматически')}
+                            </span>
+                          </div>
+                        ) : null}
 
                         {/* Данные доставки и оплаты */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-800 text-xs">

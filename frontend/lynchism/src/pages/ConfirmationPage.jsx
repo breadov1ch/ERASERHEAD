@@ -258,13 +258,27 @@ export default function ConfirmationPage(){
           )}
         </div>
 
-        <button 
-          onClick={() => navigate("/catalog")}
-          className='bg-white text-black py-4 px-10 mt-7 hover:bg-zinc-200 transition-colors active:scale-95 cursor-pointer'>
-          <span className="text-[11px] font-black uppercase tracking-[0.3em]">
+        <div className="flex flex-wrap items-center justify-center gap-4 mt-7">
+          {orderData?.trackingNumber ? (
+            <button 
+              onClick={() => navigate(`/track/${orderData.trackingNumber}`)}
+              className='bg-amber-400 text-black py-4 px-8 hover:bg-amber-300 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.25em] shadow-md'>
+              ⚡ {loc('ВІДСТЕЖИТИ ПОСИЛКУ', 'TRACK PARCEL', 'ОТСЛЕДИТЬ ПОСЫЛКУ')}
+            </button>
+          ) : (
+            <button 
+              onClick={() => navigate("/tracking")}
+              className='bg-zinc-800 text-zinc-200 border border-zinc-700 py-4 px-8 hover:bg-zinc-700 hover:text-white transition-colors active:scale-95 cursor-pointer font-mono font-bold text-[11px] uppercase tracking-[0.25em]'>
+              {loc('ВІДСТЕЖЕННЯ ПОСИЛКИ', 'TRACK SHIPMENT', 'ОТСЛЕЖИВАНИЕ ПОСЫЛКИ')}
+            </button>
+          )}
+
+          <button 
+            onClick={() => navigate("/catalog")}
+            className='bg-white text-black py-4 px-10 hover:bg-zinc-200 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.3em]'>
             {t("catalog_title") || "CATALOG"}
-          </span>
-        </button>
+          </button>
+        </div>
       </div>
     </div>
   );

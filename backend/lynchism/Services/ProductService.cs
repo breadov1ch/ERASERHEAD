@@ -33,6 +33,7 @@ namespace lynchism.Services
             if (string.IsNullOrWhiteSpace(product.Silhouette)) product.Silhouette = "OVERSIZED";
             if (string.IsNullOrWhiteSpace(product.Fabric)) product.Fabric = "100% COTTON";
             if (string.IsNullOrWhiteSpace(product.Gender)) product.Gender = "Unisex";
+            if (product.Weight <= 0) product.Weight = 100;
         }
 
         public async Task<List<ProductSize>> GetProductSizes(int product_id) => await _context.ProductSizes
@@ -115,6 +116,7 @@ namespace lynchism.Services
                 finded_product.OldPrice = product.OldPrice;
                 finded_product.IsNew = product.IsNew;
                 finded_product.NewUntil = product.NewUntil;
+                finded_product.Weight = product.Weight > 0 ? product.Weight : 100;
 
                 EnsureImagesAndAttributes(finded_product);
 

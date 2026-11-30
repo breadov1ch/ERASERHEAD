@@ -83,6 +83,7 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<WayForPayService>();
+builder.Services.AddScoped<NovaPoshtaService>();
 builder.Services.AddHttpClient();
 
 builder.Services.AddCors(options =>
@@ -122,6 +123,8 @@ using (var scope = app.Services.CreateScope())
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Products"" ADD COLUMN IF NOT EXISTS ""IsNew"" boolean DEFAULT false;");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Products"" ADD COLUMN IF NOT EXISTS ""NewUntil"" timestamp with time zone;");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Products"" ADD COLUMN IF NOT EXISTS ""Gender"" text DEFAULT 'Unisex';");
+        await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Products"" ADD COLUMN IF NOT EXISTS ""Weight"" numeric DEFAULT 100;");
+        await _context.Database.ExecuteSqlRawAsync(@"UPDATE ""Products"" SET ""Weight"" = 100 WHERE ""Weight"" IS NULL OR ""Weight"" <= 0;");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""CartItems"" ADD COLUMN IF NOT EXISTS ""Color"" text DEFAULT '';");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""OrderItems"" ADD COLUMN IF NOT EXISTS ""Color"" text DEFAULT '';");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Clients"" ADD COLUMN IF NOT EXISTS ""AvatarUrl"" text DEFAULT 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80';");
@@ -135,6 +138,9 @@ using (var scope = app.Services.CreateScope())
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""DeliveryCost"" numeric DEFAULT 0;");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""PromoCode"" text;");
         await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""DiscountSum"" numeric DEFAULT 0;");
+        await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""TrackingNumber"" text;");
+        await _context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""TotalWeight"" numeric DEFAULT 100;");
+        await _context.Database.ExecuteSqlRawAsync(@"UPDATE ""Orders"" SET ""TotalWeight"" = 100 WHERE ""TotalWeight"" IS NULL OR ""TotalWeight"" <= 0;");
         await _context.Database.ExecuteSqlRawAsync(@"CREATE TABLE IF NOT EXISTS ""PromoCodes"" (
             ""Id"" serial PRIMARY KEY,
             ""Code"" text NOT NULL,
