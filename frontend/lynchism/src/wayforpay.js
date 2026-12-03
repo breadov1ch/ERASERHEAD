@@ -42,7 +42,7 @@ export const loadWayForPayScript = () => {
 };
 
 /**
- * Отримує параметри платежу з бекенду та запускає віджет оплати WayForPay або прямий перехід
+ * Отримує параметри платежу з бекенду та запускає захищений перехід на офіційний платіжний шлюз WayForPay
  */
 export const startWayForPayPayment = async ({
   orderId,
@@ -62,58 +62,11 @@ export const startWayForPayPayment = async ({
 
     const paymentData = await res.json();
 
-    // Спроба запустити інтерактивний віджет WayForPay
-    try {
-      await loadWayForPayScript();
-      if (window.Wayforpay) {
-        const wayforpay = new window.Wayforpay();
-        wayforpay.run(
-          paymentData,
-          async function (response) {
-            console.log("WayForPay approved callback:", response);
-            try {
-              await fetch(`${API_URL}/Payment/mark-paid/${orderId}`, { method: "POST" });
-            } catch (err) {
-              console.error("Failed to mark order paid:", err);
-            }
-            if (onApproved) {
-              try { onApproved(response); } catch (e) {}
-            }
-            window.location.href = `/confirmation/${orderId}?paid=1&status=Approved`;
-          },
-          function (response) {
-            console.log("WayForPay declined callback:", response);
-            if (onDeclined) onDeclined(response);
-          },
-          async function (response) {
-            console.log("WayForPay pending callback:", response);
-            try {
-              await fetch(`${API_URL}/Payment/mark-paid/${orderId}`, { method: "POST" });
-            } catch (err) {
-              console.error("Failed to mark order paid:", err);
-            }
-            if (onApproved) {
-              try { onApproved(response); } catch (e) {}
-            } else if (onPending) {
-              try { onPending(response); } catch (e) {}
-            }
-            window.location.href = `/confirmation/${orderId}?paid=1&status=Approved`;
-          }
-        );
-
-        if (onWidgetOpened) {
-          try { onWidgetOpened(); } catch (e) {}
-        }
-        return;
-      }
-    } catch (widgetErr) {
-      console.warn("WayForPay widget error, falling back to direct redirect form:", widgetErr);
-    }
-
-    // Резервний варіант (якщо віджет заблокований AdBlock або браузером): пряма форма на платіжний шлюз
     if (onWidgetOpened) {
       try { onWidgetOpened(); } catch (e) {}
     }
+
+    // Безпосередній перехід на захищену сторінку WayForPay (100% сумісність з AdBlock, Apple Pay, Google Pay)
     submitWayForPayForm(paymentData);
   } catch (err) {
     console.error("WayForPay payment error:", err);

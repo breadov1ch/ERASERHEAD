@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { refreshTokens } from '../api';
 import { useTranslation } from '../i18n';
 import { useCurrency } from '../currency';
 import { API_URL } from '../config';
+import { startWayForPayPayment } from '../wayforpay';
+import { triggerToast } from '../components/ToastNotification';
 
 const AVATAR_PRESETS = [
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
@@ -28,11 +30,14 @@ export default function ProfilePage() {
   const [profileMsg, setProfileMsg] = useState('');
   const [imgError, setImgError] = useState(false);
   const [copiedTtnId, setCopiedTtnId] = useState(null);
+  const [payingOrderId, setPayingOrderId] = useState(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
+  const ttnPollAttemptsRef = useRef(0);
 
   const navigate = useNavigate();
   const { t, lang, loc } = useTranslation();
 
-  const fetchMe = async () => {
+  const fetchMe = useCallback(async () => {
     const token = localStorage.getItem('access_token');
     if (!token) return navigate('/login');
 
@@ -71,9 +76,9 @@ export default function ProfilePage() {
     } catch (e) {
       console.error(e);
     }
-  };
+  }, [navigate]);
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     const token = localStorage.getItem('access_token');
     if (!token) return;
 
@@ -98,41 +103,37 @@ export default function ProfilePage() {
 
       if (response.ok) {
         const data = await response.json();
-        setOrders(data);
-        // По умолчанию раскрываем первый заказ для удобства
-        if (data.length > 0 && !expandedOrderId) {
-          setExpandedOrderId(data[0].id);
+        const list = Array.isArray(data) ? data : [];
+        setOrders(list);
+        if (list.length > 0) {
+          setExpandedOrderId((prev) => prev || list[0].id);
         }
       }
     } catch (e) {
       console.error(e);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchMe();
     fetchOrders();
-  }, [navigate]);
+  }, [fetchMe, fetchOrders]);
 
-  // Автоматичне опитування замовлень, якщо є оплачене замовлення без ТТН (фоновий генератор ТТН)
+  // Автоматичне опитування замовлень, якщо є оплачене замовлення без ТТН (не більше 6 спроб)
   useEffect(() => {
-    const hasPaidPendingTtn = orders.some(o => 
+    const hasPaidPendingTtn = orders.some(o =>
       (o.status === 'Paid' || o.status === 'Prepaid_Deposit') && !o.trackingNumber
     );
 
-    if (!hasPaidPendingTtn) return;
+    if (!hasPaidPendingTtn || ttnPollAttemptsRef.current >= 6) return;
 
-    let attempts = 0;
-    const interval = setInterval(() => {
-      attempts += 1;
+    const timer = setTimeout(() => {
+      ttnPollAttemptsRef.current += 1;
       fetchOrders();
-      if (attempts >= 5) {
-        clearInterval(interval);
-      }
     }, 3000);
 
-    return () => clearInterval(interval);
-  }, [orders]);
+    return () => clearTimeout(timer);
+  }, [orders, fetchOrders]);
 
   const handleUpdateProfile = async (updatedFields) => {
     const token = localStorage.getItem('access_token');
@@ -228,14 +229,58 @@ export default function ProfilePage() {
     setExpandedOrderId(prev => prev === id ? null : id);
   };
 
+  const handlePayUnpaidOrder = async (e, orderId) => {
+    e.stopPropagation();
+    setPayingOrderId(orderId);
+    await startWayForPayPayment({
+      orderId,
+      onWidgetOpened: () => setPayingOrderId(null),
+      onError: (err) => {
+        triggerToast(err?.message || loc("Помилка запуску оплати", "Payment launch failed", "Ошибка запуска оплаты"));
+        setPayingOrderId(null);
+      }
+    });
+  };
+
+  const handleCancelUnpaidOrder = async (e, orderId) => {
+    e.stopPropagation();
+    setCancellingOrderId(orderId);
+    try {
+      const res = await fetch(`${API_URL}/Order/cancel-pending/${orderId}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        setOrders((prev) => prev.filter((o) => o.id !== orderId));
+        triggerToast(loc(`Замовлення #${orderId} скасовано`, `Order #${orderId} cancelled`, `Заказ #${orderId} отменен`));
+      } else {
+        const data = await res.json().catch(() => null);
+        triggerToast(data?.message || loc("Не вдалося скасувати замовлення", "Failed to cancel order", "Не удалось отменить заказ"));
+      }
+    } catch {
+      triggerToast(loc("Помилка мережі при скасуванні", "Network error while cancelling", "Ошибка сети при отмене"));
+    } finally {
+      setCancellingOrderId(null);
+    }
+  };
+
   const getStatusBadge = (status) => {
     switch (status?.toLowerCase()) {
       case 'completed':
         return <span className="border border-emerald-500/60 bg-emerald-950/40 text-emerald-400 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{t("profile_status_delivered")}</span>;
       case 'shipped':
         return <span className="border border-sky-500/60 bg-sky-950/40 text-sky-400 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{t("profile_status_in_transit")}</span>;
+      case 'paid':
+        return <span className="border border-emerald-500/60 bg-emerald-950/40 text-emerald-300 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{loc("Оплачено", "Paid", "Оплачено")}</span>;
+      case 'prepaid_deposit':
+        return <span className="border border-emerald-500/60 bg-emerald-950/40 text-emerald-300 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{loc("Передплата сплачена", "Deposit Paid", "Предоплата внесена")}</span>;
+      case 'draft':
+      case 'pending':
+      case 'awaiting_payment':
+        return <span className="border border-amber-500/70 bg-amber-950/40 text-amber-300 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{loc("Очікує оплати", "Awaiting Payment", "Ожидает оплаты")}</span>;
+      case 'cancelled':
+        return <span className="border border-red-800/70 bg-red-950/40 text-red-400 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{loc("Скасовано", "Cancelled", "Отменено")}</span>;
       default:
-        return <span className="border border-amber-500/60 bg-amber-950/40 text-amber-400 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{t("profile_status_processing")}</span>;
+        return <span className="border border-zinc-600 bg-zinc-900 text-zinc-300 text-[11px] px-2.5 py-0.5 tracking-wider uppercase font-mono">{t("profile_status_processing")}</span>;
     }
   };
 
@@ -601,24 +646,14 @@ export default function ProfilePage() {
                               </div>
                             </div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/track/${order.trackingNumber}`);
-                                }}
-                                className="bg-amber-400 hover:bg-amber-300 text-black px-4 py-2 text-xs font-black uppercase tracking-wider font-mono cursor-pointer transition-colors shadow-md"
-                              >
-                                {loc('ВІДСТЕЖИТИ ЗАМОВЛЕННЯ →', 'TRACK ORDER →', 'ОТСЛЕДИТЬ ЗАКАЗ →')}
-                              </button>
                               <a
-                                href={`https://novaposhta.ua/tracking/?cargo_number=${order.trackingNumber}`}
+                                href={`https://novaposhta.ua/tracking/${order.trackingNumber}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider font-mono transition-colors"
+                                className="bg-amber-400 hover:bg-amber-300 text-black px-4 py-2 text-xs font-black uppercase tracking-wider font-mono cursor-pointer transition-colors shadow-md inline-flex items-center gap-2"
                               >
-                                {loc('НОВА ПОШТА ↗', 'NOVA POSHTA ↗', 'НОВАЯ ПОЧТА ↗')}
+                                ⚡ {loc('ВІДСТЕЖИТИ НА НОВІЙ ПОШТІ ↗', 'TRACK ON NOVA POSHTA ↗', 'ОТСЛЕДИТЬ НА НОВОЙ ПОЧТЕ ↗')}
                               </a>
                             </div>
                           </div>
@@ -633,6 +668,39 @@ export default function ProfilePage() {
                             <span className="text-zinc-500 text-[11px] font-mono">
                               {loc('Оновиться автоматично', 'Updates automatically', 'Обновится автоматически')}
                             </span>
+                          </div>
+                        ) : (order.status === 'Draft' || order.status === 'Pending' || order.status === 'Awaiting_Payment') ? (
+                          <div className="bg-[#121212] border border-amber-500/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div className="space-y-1">
+                              <span className="text-amber-300 font-bold uppercase tracking-wider block">
+                                ○ {loc('Замовлення очікує оплати', 'Order awaiting payment', 'Заказ ожидает оплаты')}
+                              </span>
+                              <span className="text-[11px] text-zinc-400 block">
+                                {loc('Після оплати ми миттєво сформуємо ТТН Нової Пошти та передамо у відправку.', 'Once paid, a Nova Poshta TTN will be generated automatically.', 'После оплаты мы автоматически создадим ТТН Новой Почты и отправим заказ.')}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap shrink-0">
+                              <button
+                                type="button"
+                                disabled={payingOrderId === order.id}
+                                onClick={(e) => handlePayUnpaidOrder(e, order.id)}
+                                className="bg-white hover:bg-zinc-200 text-black px-4 py-2 text-xs font-black uppercase tracking-wider font-mono cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                {payingOrderId === order.id
+                                  ? loc('ПЕРЕХІД...', 'REDIRECTING...', 'ПЕРЕХОД...')
+                                  : loc('ОПЛАТИТИ ЗАРАЗ', 'PAY NOW', 'ОПЛАТИТЬ СЕЙЧАС')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cancellingOrderId === order.id}
+                                onClick={(e) => handleCancelUnpaidOrder(e, order.id)}
+                                className="border border-red-900/70 bg-red-950/30 hover:bg-red-900/50 text-red-300 px-3 py-2 text-xs font-bold uppercase tracking-wider font-mono cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                {cancellingOrderId === order.id
+                                  ? '...'
+                                  : loc('СКАСУВАТИ', 'CANCEL', 'ОТМЕНИТЬ')}
+                              </button>
+                            </div>
                           </div>
                         ) : null}
 

@@ -200,6 +200,7 @@ namespace lynchism.Services
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                // ТТН створюється ТІЛЬКИ після успішної оплати замовлення (в PaymentController)
                 return order;
             }
             catch (Exception ex)
@@ -242,16 +243,16 @@ namespace lynchism.Services
             return true;
         }
 
-        public async Task<(Order? order, bool clientCreated, string? error)> CreateGuestOrderAsync(CreateGuestOrderDto dto, EmailService emailService)
+        public async Task<(Order? order, bool clientCreated, string? error, string? trackingNumber, string? ttnError)> CreateGuestOrderAsync(CreateGuestOrderDto dto, EmailService emailService)
         {
             if (string.IsNullOrWhiteSpace(dto.Email))
             {
-                return (null, false, "Email is required");
+                return (null, false, "Email is required", null, null);
             }
 
             if (dto.Items == null || !dto.Items.Any())
             {
-                return (null, false, "Cart items cannot be empty");
+                return (null, false, "Cart items cannot be empty", null, null);
             }
 
             using var transaction = await _context.Database.BeginTransactionAsync();
@@ -390,21 +391,101 @@ namespace lynchism.Services
                 };
 
                 _context.Orders.Add(order);
+
+                // Очищаємо кошик користувача в базі даних, якщо він був зареєстрований
+                var existingCartItems = await _context.CartItems.Where(ci => ci.ClientId == client.Id).ToListAsync();
+                if (existingCartItems.Any())
+                {
+                    _context.CartItems.RemoveRange(existingCartItems);
+                }
+
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
-                return (order, clientCreated, null);
+                // ТТН створюється СУВОРО ТІЛЬКИ після успішної оплати замовлення (в PaymentController)
+                return (order, clientCreated, null, null, null);
             }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
                 Console.WriteLine($"[ORDER ERROR]: {ex.Message}");
-                return (null, false, ex.Message);
+                return (null, false, ex.Message, null, null);
             }
         }
 
         /// <summary>
-        /// Асинхронне фонове формування ТТН Нової Пошти після успішної оплати замовлення.
+        /// Створює реальну ТТН у Новій Пошті для замовлення.
+        /// Якщо API повертає помилку — фіксує її без створення фіктивних/фейкових номерів!
+        /// </summary>
+        public async Task<CreateWaybillResultDto?> TryCreateNovaPoshtaWaybillInternalAsync(Order order)
+        {
+            if (string.Equals(order.Carrier, "Nova Poshta", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(order.Carrier) ||
+                order.Carrier.Contains("Nova", StringComparison.OrdinalIgnoreCase) ||
+                order.Carrier.Contains("Нова", StringComparison.OrdinalIgnoreCase))
+            {
+                // Якщо ТТН вже створено — не дублюємо
+                if (!string.IsNullOrWhiteSpace(order.TrackingNumber)) return null;
+
+                // Завантажуємо продукти, якщо вони не були завантажені
+                if (order.Products == null || order.Products.Any(p => p.Product == null))
+                {
+                    await _context.Entry(order).Collection(o => o.Products).Query().Include(p => p.Product).LoadAsync();
+                }
+
+                // Розрахунок післяплати (COD / залишок 50% вартості замовлення)
+                decimal redeliveryMoney = 0m;
+                bool isPreOrderDeposit = string.Equals(order.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase);
+                bool isCod = string.Equals(order.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(order.PaymentMethod, "Prepayment", StringComparison.OrdinalIgnoreCase);
+
+                if (isPreOrderDeposit)
+                {
+                    bool hasPreOrder = order.Products != null && order.Products.Any(p => p.Product != null && p.Product.IsPreOrder);
+                    decimal preOrderSum = (hasPreOrder && order.Products != null)
+                        ? order.Products.Where(p => p.Product != null && p.Product.IsPreOrder).Sum(p => p.Price * p.Quantity)
+                        : 0m;
+                    decimal preOrderDeposit = Math.Round(preOrderSum * 0.5m, 0);
+                    redeliveryMoney = Math.Max(0m, order.Sum - preOrderDeposit);
+                }
+                else if (isCod)
+                {
+                    redeliveryMoney = Math.Max(0m, order.Sum - 150m);
+                }
+
+                var waybill = await _novaPoshtaService.CreateWaybillAsync(new CreateWaybillRequestDto
+                {
+                    OrderId = order.Id,
+                    RecipientPhone = order.Phone,
+                    RecipientFirstName = order.FirstName,
+                    RecipientLastName = order.LastName,
+                    RecipientCity = order.DeliveryCity,
+                    RecipientAddressOrBranch = order.DeliveryBranch ?? order.StreetAddress,
+                    WeightGrams = order.TotalWeight > 0 ? order.TotalWeight : 100m,
+                    DeclaredValue = order.Sum > 0 ? order.Sum : 100m,
+                    RedeliveryMoney = redeliveryMoney > 0 ? redeliveryMoney : null
+                });
+
+                if (waybill != null && waybill.Success && !string.IsNullOrWhiteSpace(waybill.TrackingNumber))
+                {
+                    order.TrackingNumber = waybill.TrackingNumber;
+                    await _context.SaveChangesAsync();
+                    Console.WriteLine($"[AUTO-TTN]: Waybill {waybill.TrackingNumber} successfully created for Order #{order.Id} (Redelivery: {redeliveryMoney} UAH)");
+                }
+                else
+                {
+                    Console.WriteLine($"[AUTO-TTN ERROR for Order #{order.Id}]: {waybill?.Message}");
+                }
+
+                return waybill;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Асинхронне фонове формування ТТН Нової Пошти після успішної оплати замовлення (якщо ще не створена).
         /// Не блокує клієнта, виконується в ізольованому скоупі.
         /// Суворе правило: 1 замовлення = 1 ТТН.
         /// </summary>
@@ -451,7 +532,9 @@ namespace lynchism.Services
                         decimal preOrderSum = (hasPreOrder && order.Products != null)
                             ? order.Products.Where(p => p.Product != null && p.Product.IsPreOrder).Sum(p => p.Price * p.Quantity)
                             : 0m;
-                        decimal preOrderDeposit = Math.Round(preOrderSum * 0.5m, 0);
+                        decimal preOrderDeposit = preOrderSum > 0
+                            ? Math.Max(1m, Math.Round(preOrderSum * 0.5m, 0, MidpointRounding.AwayFromZero))
+                            : 0m;
                         redeliveryMoney = Math.Max(0m, order.Sum - preOrderDeposit);
                     }
                     else if (isCod)
@@ -478,18 +561,7 @@ namespace lynchism.Services
                     }
                     else
                     {
-                        // Якщо зовнішнє API недоступне або без ключа — гарантуємо детерміновану ТТН
-                        if (string.IsNullOrWhiteSpace(order.TrackingNumber))
-                        {
-                            string fallbackTtn = $"2045{order.Id.ToString().PadLeft(10, '0')}";
-                            order.TrackingNumber = fallbackTtn;
-                            if (order.Status != "Draft" && order.Status != "Pending" && order.Status != "Awaiting_Payment")
-                            {
-                                order.Status = "Shipped";
-                            }
-                            await db.SaveChangesAsync();
-                            Console.WriteLine($"[ASYNC-TTN FALLBACK]: Fallback waybill {fallbackTtn} assigned to Order #{order.Id}");
-                        }
+                        Console.WriteLine($"[ASYNC-TTN NOTICE]: Could not create TTN for Order #{order.Id}: {waybill?.Message}");
                     }
                 }
                 catch (Exception ex)

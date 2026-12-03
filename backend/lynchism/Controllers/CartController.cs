@@ -81,6 +81,16 @@ namespace lynchism.Controllers
         }
 
         [Authorize]
+        [HttpDelete("clear-cart")]
+        public async Task<ActionResult> ClearCart()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userId, out int clientId)) return Unauthorized();
+            await _cartService.ClearCartByClientId(clientId);
+            return Ok(new { success = true, message = "Cart cleared" });
+        }
+
+        [Authorize]
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteCart(int id)
         {

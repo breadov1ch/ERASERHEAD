@@ -260,16 +260,18 @@ export default function ConfirmationPage(){
 
         <div className="flex flex-wrap items-center justify-center gap-4 mt-7">
           {orderData?.trackingNumber ? (
-            <button 
-              onClick={() => navigate(`/track/${orderData.trackingNumber}`)}
-              className='bg-amber-400 text-black py-4 px-8 hover:bg-amber-300 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.25em] shadow-md'>
-              ⚡ {loc('ВІДСТЕЖИТИ ПОСИЛКУ', 'TRACK PARCEL', 'ОТСЛЕДИТЬ ПОСЫЛКУ')}
-            </button>
+            <a 
+              href={`https://novaposhta.ua/tracking/${orderData.trackingNumber}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className='bg-amber-400 text-black py-4 px-8 hover:bg-amber-300 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.25em] shadow-md inline-flex items-center gap-2'>
+              ⚡ {loc('ВІДСТЕЖИТИ НА НОВІЙ ПОШТІ ↗', 'TRACK ON NOVA POSHTA ↗', 'ОТСЛЕДИТЬ НА НОВОЙ ПОЧТЕ ↗')}
+            </a>
           ) : (
             <button 
-              onClick={() => navigate("/tracking")}
+              onClick={() => navigate("/profile")}
               className='bg-zinc-800 text-zinc-200 border border-zinc-700 py-4 px-8 hover:bg-zinc-700 hover:text-white transition-colors active:scale-95 cursor-pointer font-mono font-bold text-[11px] uppercase tracking-[0.25em]'>
-              {loc('ВІДСТЕЖЕННЯ ПОСИЛКИ', 'TRACK SHIPMENT', 'ОТСЛЕЖИВАНИЕ ПОСЫЛКИ')}
+              {loc('МОЇ ЗАМОВЛЕННЯ', 'MY ORDERS', 'МОИ ЗАКАЗЫ')}
             </button>
           )}
 

@@ -59,8 +59,10 @@ namespace lynchism.Services
             {
                 if (hasPreOrder)
                 {
-                    // Для предзаказных вещей: 50% предоплата
-                    decimal preOrder50 = Math.Round(preOrderSum * 0.5m, 0);
+                    // Для предзаказных вещей: 50% предоплата (з округленням вгору від половини, щоб уникнути 0 ₴)
+                    decimal preOrder50 = preOrderSum > 0
+                        ? Math.Max(1m, Math.Round(preOrderSum * 0.5m, 0, MidpointRounding.AwayFromZero))
+                        : 0m;
                     amount = preOrder50.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
                     currency = "UAH";
 

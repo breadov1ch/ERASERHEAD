@@ -217,18 +217,23 @@ namespace lynchism.Controllers
 
             _clientService.SavePendingRegistration(dto.Email, clientName, hash, code);
 
-            // Отправляем email в фоне, чтобы HTTP ответ клиенту не зависал при задержках SMTP
-            _ = Task.Run(async () =>
+            bool sent = false;
+            try
             {
-                try
+                sent = await _emailService.SendRegistrationCodeEmailAsync(dto.Email, code, clientName);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[REGISTER EMAIL DISPATCH ERROR]: {ex.Message}");
+            }
+
+            if (!sent)
+            {
+                return StatusCode(502, new
                 {
-                    await _emailService.SendRegistrationCodeEmailAsync(dto.Email, code, clientName);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[REGISTER EMAIL DISPATCH ERROR]: {ex.Message}");
-                }
-            });
+                    message = $"Не вдалося надіслати лист із кодом через пошту: {_emailService.LastError ?? "SMTP помилка"}"
+                });
+            }
 
             return Ok(new 
             { 
@@ -345,18 +350,23 @@ namespace lynchism.Controllers
 
             await _clientService.SetResetCode(dto.Email, code);
 
-            // Отправляем email в фоне, чтобы HTTP ответ клиенту не зависал при задержках SMTP
-            _ = Task.Run(async () =>
+            bool sent = false;
+            try
             {
-                try
+                sent = await _emailService.SendPasswordResetEmailAsync(dto.Email, code);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[PASSWORD RESET EMAIL DISPATCH ERROR]: {ex.Message}");
+            }
+
+            if (!sent)
+            {
+                return StatusCode(502, new
                 {
-                    await _emailService.SendPasswordResetEmailAsync(dto.Email, code);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[PASSWORD RESET EMAIL DISPATCH ERROR]: {ex.Message}");
-                }
-            });
+                    message = $"Не вдалося надіслати лист відновлення пароля: {_emailService.LastError ?? "SMTP помилка"}"
+                });
+            }
 
             return Ok(new 
             { 

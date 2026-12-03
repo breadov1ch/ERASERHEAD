@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { refreshTokens } from '../api';
 import { API_URL } from '../config';
 import { useTranslation } from '../i18n';
 import { useCurrency } from '../currency';
-import { getGuestCart, updateGuestCartQuantity, removeFromGuestCart } from '../cartManager';
+import { getGuestCart, updateGuestCartQuantity, removeFromGuestCart, clearGuestCart } from '../cartManager';
 import { triggerToast } from '../components/ToastNotification';
 
 export default function CartPage({ removeItem }) {
@@ -168,21 +168,55 @@ export default function CartPage({ removeItem }) {
     if (removeItem) removeItem();
   };
 
+  const handleClearAll = async () => {
+    const token = localStorage.getItem("access_token");
+    clearGuestCart();
+    setCartItems([]);
+    if (token) {
+      try {
+        await fetch(`${API_URL}/Cart/clear-cart`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+      } catch (err) {
+        console.error("Clear cart error:", err);
+      }
+    }
+    if (removeItem) removeItem();
+    window.dispatchEvent(new Event("cartUpdated"));
+    triggerToast(loc("Кошик очищено", "Shopping bag cleared", "Корзина очищена"));
+  };
+
   const subtotal = cartItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
-  const shipping = 0;
-  const tax = 0;
   const total = subtotal;
 
   return (
     <div className='bg-[#131313] min-h-screen p-6 sm:p-12 text-white'>
       <div className="max-w-[1700px] mx-auto">
-        <div className="mb-8 border-b border-zinc-700 pb-6">
-          <h1 className="text-white text-3xl sm:text-5xl font-black tracking-tight uppercase">
-            {t("cart_title")}
-          </h1>
-          <p className="text-zinc-400 text-xs uppercase tracking-[0.25em] mt-2 font-mono">
-            ARCHIVE // 2026 // SELECTION
-          </p>
+        <div className="mb-8 border-b border-zinc-700 pb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Link
+              to="/catalog"
+              className="text-[11px] text-zinc-400 hover:text-white uppercase tracking-widest font-mono mb-2 inline-block transition-colors"
+            >
+              ← {loc("Продовжити покупки", "Continue shopping", "Продолжить покупки")}
+            </Link>
+            <h1 className="text-white text-3xl sm:text-5xl font-black tracking-tight uppercase">
+              {t("cart_title")}
+            </h1>
+            <p className="text-zinc-400 text-xs uppercase tracking-[0.25em] mt-2 font-mono">
+              ARCHIVE // 2026 // SELECTION
+            </p>
+          </div>
+          {cartItems.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-900/60 px-3.5 py-2 transition-colors cursor-pointer"
+            >
+              {loc("Очистити кошик", "Clear bag", "Очистить корзину")}
+            </button>
+          )}
         </div>
 
         <div className='lg:flex gap-10 w-full'>
@@ -211,29 +245,36 @@ export default function CartPage({ removeItem }) {
                   ? 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=1000&q=85' 
                   : item.imageURL;
 
+                const targetProductId = item.productId || item.id;
                 return (
                   <div key={item.id} className='flex text-white mb-3 border border-zinc-700 bg-[#181818] p-4 hover:border-zinc-400 transition-colors shadow-md'>
-                    <div className="shrink-0 mr-4 w-[110px] sm:w-[130px] aspect-[4/5] bg-[#111111] overflow-hidden border border-zinc-700/80">
+                    <Link
+                      to={`/product/${targetProductId}`}
+                      className="shrink-0 mr-4 w-[110px] sm:w-[130px] aspect-[4/5] bg-[#111111] overflow-hidden border border-zinc-700/80 block"
+                    >
                       <img 
                         src={displayImg} 
                         onError={(e) => {
                           e.target.onerror = null;
                           e.target.src = 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=1000&q=85';
                         }}
-                        className='w-full h-full object-cover rounded-none' 
+                        className='w-full h-full object-cover rounded-none hover:scale-105 transition-transform duration-300' 
                         alt={displayName} 
                       />
-                    </div>
+                    </Link>
 
                     <div className='flex flex-col justify-between w-full'>
                       <div className='flex justify-between w-full gap-4'>
                         <div className='flex flex-col'>
                           <span className='text-[9px] tracking-[0.25em] text-zinc-400 font-mono uppercase'>
-                            ITEM // {item.productId || item.id}
+                            ITEM // {targetProductId}
                           </span>
-                          <span className='text-base sm:text-lg tracking-tight uppercase text-white font-bold mt-1'>
+                          <Link
+                            to={`/product/${targetProductId}`}
+                            className='text-base sm:text-lg tracking-tight uppercase text-white font-bold mt-1 hover:underline'
+                          >
                             {displayName}
-                          </span>
+                          </Link>
                           <div className='flex flex-wrap items-center gap-2 uppercase text-xs font-mono text-zinc-400 mt-1'>
                             <span>SIZE: <strong className="text-white">{item.size || "ONE SIZE"}</strong></span>
                             {item.color && (
@@ -247,9 +288,14 @@ export default function CartPage({ removeItem }) {
                           )}
                         </div>
                         <div className="shrink-0 text-right">
-                          <span className='text-white text-base sm:text-xl font-mono font-bold'>
-                            {formatPrice(item.price)}
+                          <span className='text-white text-base sm:text-xl font-mono font-bold block'>
+                            {formatPrice(item.price * item.quantity)}
                           </span>
+                          {item.quantity > 1 && (
+                            <span className="text-[10px] text-zinc-400 font-mono block">
+                              {item.quantity} × {formatPrice(item.price)}
+                            </span>
+                          )}
                         </div>
                       </div>
 

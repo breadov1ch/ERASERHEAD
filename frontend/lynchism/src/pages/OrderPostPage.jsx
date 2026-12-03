@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { refreshTokens } from '../api';
 import { getGuestCart, clearGuestCart, mergeGuestCartWithServer } from '../cartManager';
 import { API_URL } from '../config';
@@ -32,21 +33,46 @@ const getUserEmailFromToken = () => {
   }
 };
 
+const CHECKOUT_DRAFT_KEY = "eraserhead_checkout_draft";
+
+const readCheckoutDraft = () => {
+  try {
+    const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
 export default function OrderPostPage({ removeItem }) {
   const { t, loc } = useTranslation();
   const { formatPrice } = useCurrency();
+  const initialDraft = readCheckoutDraft();
   const [cartItems, setCartItems] = useState([]);
-  const [email, setEmail] = useState(getUserEmailFromToken);
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [country, setCountry] = useState("Ukraine");
-  const [zip, setZip] = useState("49000");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [middleName, setMiddleName] = useState("");
+  const [loadingCart, setLoadingCart] = useState(true);
+  const [email, setEmail] = useState(() => getUserEmailFromToken() || initialDraft.email || "");
+  const [phoneNumber, setPhoneNumber] = useState(() => initialDraft.phoneNumber || "");
+  const [firstName, setFirstName] = useState(() => initialDraft.firstName || "");
+  const [lastName, setLastName] = useState(() => initialDraft.lastName || "");
+  const [middleName, setMiddleName] = useState(() => initialDraft.middleName || "");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
+  const isLoggedIn = Boolean(localStorage.getItem("access_token"));
+
+  // Автозбереження контактних даних для зручності при повторних замовленнях
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify({
+        email,
+        phoneNumber,
+        firstName,
+        lastName,
+        middleName
+      }));
+    } catch {}
+  }, [email, phoneNumber, firstName, lastName, middleName]);
 
   // Сброс блокировки при закрытии виджета оплаты WayForPay
   useEffect(() => {
@@ -77,6 +103,10 @@ export default function OrderPostPage({ removeItem }) {
     timeEstimate: '1-2 дні'
   });
 
+  const handleDeliveryChange = useCallback((newInfo) => {
+    setDeliveryInfo(newInfo);
+  }, []);
+
   // Промокоды
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState(null);
@@ -86,7 +116,6 @@ export default function OrderPostPage({ removeItem }) {
 
   // Расчет стоимости товаров
   const subtotal = cartItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
-  const totalItemsCount = cartItems.reduce((acc, it) => acc + (it.quantity || 1), 0);
   const hasPreOrder = cartItems.some(item => Boolean(item.isPreOrder || item.product?.isPreOrder));
 
   // Способ оплаты:
@@ -126,11 +155,14 @@ export default function OrderPostPage({ removeItem }) {
   // Полная итоговая сумма заказа
   const total = discountedSubtotal;
 
+  const phoneDigits = phoneNumber.replace(/\D/g, '');
+  const isPhoneValid = phoneDigits.length >= 10 && phoneDigits.length <= 15;
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const isMiddleNameValid = deliveryInfo.carrierId === 'Ukrposhta' ? Boolean(middleName.trim()) : true;
 
   const isFormValid = Boolean(
-    email.trim() &&
-    phoneNumber.trim() &&
+    isEmailValid &&
+    isPhoneValid &&
     firstName.trim() &&
     lastName.trim() &&
     isMiddleNameValid &&
@@ -141,6 +173,7 @@ export default function OrderPostPage({ removeItem }) {
 
   useEffect(() => {
     const loadCart = async () => {
+      setLoadingCart(true);
       const token = localStorage.getItem("access_token");
 
       if (!token) {
@@ -154,6 +187,7 @@ export default function OrderPostPage({ removeItem }) {
           isPreOrder: Boolean(item.isPreOrder)
         }));
         setCartItems(guestItems);
+        setLoadingCart(false);
         return;
       }
 
@@ -188,6 +222,8 @@ export default function OrderPostPage({ removeItem }) {
         }
       } catch (err) {
         console.error("Cart fetch error:", err);
+      } finally {
+        setLoadingCart(false);
       }
     };
 
@@ -300,7 +336,40 @@ export default function OrderPostPage({ removeItem }) {
   };
 
   const fetchConfirmOrder = async () => {
-    if (!isFormValid) return;
+    if (!cartItems.length) {
+      setErrorMsg(t("checkout_empty_cart") || loc("Ваш кошик порожній", "Your bag is empty", "Ваша корзина пуста"));
+      return;
+    }
+    if (!isEmailValid) {
+      setErrorMsg(loc("Введіть коректну електронну пошту (напр. name@gmail.com)", "Enter a valid email address", "Введите корректную электронную почту"));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!isPhoneValid) {
+      setErrorMsg(loc("Введіть коректний номер телефону (мінімум 10 цифр, напр. +380...)", "Enter a valid phone number (min 10 digits)", "Введите корректный номер телефона (минимум 10 цифр)"));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!firstName.trim() || !lastName.trim()) {
+      setErrorMsg(loc("Введіть ім'я та прізвище отримувача", "Enter recipient first and last name", "Введите имя и фамилию получателя"));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!isMiddleNameValid) {
+      setErrorMsg(loc("Для відправки Укрпоштою обов'язково вкажіть по батькові", "Middle name is required for Ukrposhta", "Для отправки Укрпочтой обязательно укажите отчество"));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!deliveryInfo.fullAddress) {
+      setErrorMsg(loc("Оберіть місто та відділення / адресу доставки", "Select city and delivery branch / address", "Выберите город и отделение / адрес доставки"));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!termsAccepted) {
+      setErrorMsg(loc("Підтвердіть згоду з умовами доставки та повернення перед оплатою", "Please accept the delivery and return terms before paying", "Подтвердите согласие с условиями доставки и возврата перед оплатой"));
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg("");
 
@@ -310,12 +379,6 @@ export default function OrderPostPage({ removeItem }) {
       color: item.color || "",
       quantity: item.quantity
     }));
-
-    if (!items.length) {
-      setErrorMsg(t("checkout_empty_cart") || "Bag is empty");
-      setSubmitting(false);
-      return;
-    }
 
     const combinedLastName = middleName.trim()
       ? `${lastName.trim()} ${middleName.trim()}`
@@ -328,8 +391,8 @@ export default function OrderPostPage({ removeItem }) {
       lastName: combinedLastName,
       middleName: middleName.trim(),
       streetAddress: deliveryInfo.fullAddress,
-      country: country.trim() || "Ukraine",
-      zipCode: zip.trim(),
+      country: "Ukraine",
+      zipCode: "49000",
       paymentMethod: paymentMethod,
       carrier: deliveryInfo.carrier,
       deliveryType: deliveryInfo.deliveryType,
@@ -354,6 +417,30 @@ export default function OrderPostPage({ removeItem }) {
 
       const createdOrderId = data.orderId;
 
+      // Одразу повністю очищуємо кошик користувача
+      clearGuestCart();
+      localStorage.removeItem("guest_cart");
+      try {
+        const token = localStorage.getItem("access_token");
+        if (token) {
+          fetch(`${API_URL}/Cart/clear-cart`, {
+            method: "DELETE",
+            headers: { "Authorization": `Bearer ${token}` }
+          }).catch(() => {});
+        }
+      } catch (e) {}
+      if (removeItem) removeItem();
+      window.dispatchEvent(new Event("cartUpdated"));
+
+      try {
+        if (data?.clientCreated) {
+          sessionStorage.setItem("lastOrderAccount", JSON.stringify({
+            clientCreated: data.clientCreated,
+            email: data.email
+          }));
+        }
+      } catch (e) { }
+
       // Запускаем оплату через WayForPay
       await startWayForPayPayment({
         orderId: createdOrderId,
@@ -365,30 +452,19 @@ export default function OrderPostPage({ removeItem }) {
             await fetch(`${API_URL}/Payment/mark-paid/${createdOrderId}`, { method: "POST" });
           } catch (e) { }
           clearGuestCart();
+          localStorage.removeItem("guest_cart");
           if (removeItem) removeItem();
           window.dispatchEvent(new Event("cartUpdated"));
-
-          try {
-            if (data?.clientCreated) {
-              sessionStorage.setItem("lastOrderAccount", JSON.stringify({
-                clientCreated: data.clientCreated,
-                email: data.email
-              }));
-            }
-          } catch (e) { }
 
           // Прямой переход в браузере, гарантирующий очистку всех скриптов/виджетов и отображение страницы подтверждения
           const targetUrl = `/confirmation/${createdOrderId}?paid=1&status=Approved`;
           window.location.href = targetUrl;
         },
-        onDeclined: async () => {
-          try {
-            await fetch(`${API_URL}/Order/cancel-pending/${createdOrderId}`, { method: "DELETE" });
-          } catch (e) { }
+        onDeclined: async (res) => {
           setErrorMsg(loc(
-            "Оплату скасовано або відхилено банком. Неоплачене замовлення не було створене.",
-            "Payment was cancelled or declined by your bank. Order was not created.",
-            "Оплата отменена или отклонена банком. Неоплаченный заказ не был создан."
+            `Оплату відхилено (${res?.reason || "скасовано користувачем"}). Замовлення #${createdOrderId} збережено, ви можете оплатити його пізніше.`,
+            `Payment declined (${res?.reason || "cancelled by user"}). Order #${createdOrderId} is saved, you can pay later.`,
+            `Оплата отклонена (${res?.reason || "отменено пользователем"}). Заказ #${createdOrderId} сохранен, вы можете оплатить его позже.`
           ));
           setSubmitting(false);
         },
@@ -413,19 +489,16 @@ export default function OrderPostPage({ removeItem }) {
           window.location.href = targetUrl;
         },
         onError: async (err) => {
-          try {
-            await fetch(`${API_URL}/Order/cancel-pending/${createdOrderId}`, { method: "DELETE" });
-          } catch (e) { }
           setErrorMsg(loc(
-            "Помилка при запуску платіжного шлюзу. Замовлення скасовано.",
-            "Payment gateway error. Order was cancelled.",
-            "Ошибка при запуске платежного шлюза. Заказ отменен."
+            `Помилка платіжного шлюзу: ${err?.message || "не вдалося відкрити оплату"}. Замовлення #${createdOrderId} збережено.`,
+            `Payment gateway error: ${err?.message || "failed to open payment"}. Order #${createdOrderId} is saved.`,
+            `Ошибка платежного шлюза: ${err?.message || "не удалось открыть оплату"}. Заказ #${createdOrderId} сохранен.`
           ));
           setSubmitting(false);
         }
       });
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(err.message || loc("Помилка оформлення замовлення", "Order placement failed", "Ошибка оформления заказа"));
       setSubmitting(false);
     }
   };
@@ -433,6 +506,15 @@ export default function OrderPostPage({ removeItem }) {
   return (
     <div className='bg-[#131313] text-white min-h-screen p-4 sm:p-10 font-mono'>
       <div className="max-w-6xl mx-auto">
+        <div className="mb-4">
+          <Link
+            to="/cart"
+            className="inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-zinc-400 hover:text-white transition-colors cursor-pointer py-1 font-mono"
+          >
+            ← {loc("Повернутися до кошика", "Back to shopping bag", "Вернуться в корзину")}
+          </Link>
+        </div>
+
         <div className="border-b border-zinc-700 pb-4 mb-8">
           <span className="text-[10px] text-zinc-400 uppercase tracking-[0.4em] block">
             {t("checkout_subheading")}
@@ -443,11 +525,48 @@ export default function OrderPostPage({ removeItem }) {
         </div>
 
         {errorMsg && (
-          <div className="p-3 bg-red-950/60 border border-red-800 text-red-300 text-xs uppercase mb-6 tracking-wider">
-            {errorMsg}
+          <div className="p-3.5 bg-red-950/60 border border-red-800 text-red-200 text-xs uppercase mb-6 tracking-wider">
+            ✕ {errorMsg}
           </div>
         )}
 
+        {loadingCart ? (
+          <div className="p-12 border border-zinc-800 bg-[#181818] text-center text-xs uppercase tracking-widest text-zinc-400 animate-pulse">
+            {loc("ЗАВАНТАЖЕННЯ КОШИКА...", "LOADING SHOPPING BAG...", "ЗАГРУЗКА КОРЗИНЫ...")}
+          </div>
+        ) : cartItems.length === 0 ? (
+          <div className="p-10 sm:p-16 border border-dashed border-zinc-700 bg-[#181818] text-center space-y-5 shadow-xl">
+            <span className="text-[10px] text-zinc-500 uppercase tracking-[0.35em] block">
+              CHECKOUT // EMPTY_BAG
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black uppercase text-white tracking-wider">
+              {t("cart_empty") || loc("Ваш кошик порожній", "Your shopping bag is empty", "Ваша корзина пуста")}
+            </h2>
+            <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+              {loc(
+                "Якщо ви вже оформили замовлення, перейдіть у свій профіль для перегляду та оплати. Або оберіть нові речі в каталозі.",
+                "If you already placed an order, check your profile to view or pay for it. Or browse items in the catalog.",
+                "Если вы уже оформили заказ, перейдите в профиль для просмотра и оплаты. Или выберите новые вещи в каталоге."
+              )}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/catalog"
+                className="bg-white text-black px-8 py-3.5 text-xs font-black uppercase tracking-[0.2em] hover:bg-zinc-200 transition-colors"
+              >
+                {t("cart_explore") || loc("До каталогу", "Explore catalog", "В каталог")}
+              </Link>
+              {isLoggedIn && (
+                <Link
+                  to="/profile"
+                  className="border border-zinc-600 hover:border-white text-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] transition-colors"
+                >
+                  {loc("Мої замовлення", "My orders", "Мои заказы")}
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className='flex flex-col lg:flex-row gap-10 items-start'>
           <div className='w-full space-y-8 bg-[#181818] border border-zinc-700 p-6 sm:p-8 shadow-xl'>
 
@@ -535,7 +654,7 @@ export default function OrderPostPage({ removeItem }) {
               <DeliverySelector
                 hasPreOrder={hasPreOrder}
                 initialCity="Дніпро"
-                onChange={setDeliveryInfo}
+                onChange={handleDeliveryChange}
               />
             </div>
 
@@ -854,21 +973,21 @@ export default function OrderPostPage({ removeItem }) {
                 <div className="mt-3 pt-3 border-t border-dashed border-zinc-700 space-y-2 bg-[#141414] p-3.5 border border-zinc-700 font-mono">
                   <div className="flex justify-between items-center text-zinc-300 text-[11px] uppercase">
                     <span>{hasPreOrder ? t("checkout_preorder_deposit_label") : t("checkout_delivery_deposit_label")}</span>
-                    <span className="text-white font-mono font-bold">{depositDueNow} ₴</span>
+                    <span className="text-white font-mono font-bold">{formatPrice(depositDueNow)}</span>
                   </div>
                   <div className="flex justify-between items-center text-white font-bold uppercase tracking-wider text-[11px] border-t border-zinc-800 pt-2">
                     <span>{t("checkout_due_now")}</span>
-                    <span className="text-sm font-black text-white">{depositDueNow} ₴</span>
+                    <span className="text-sm font-black text-white">{formatPrice(depositDueNow)}</span>
                   </div>
                   <div className="flex justify-between items-center text-zinc-300 text-[11px] uppercase">
                     <span>{t("checkout_due_delivery")}</span>
-                    <span className="text-sm font-bold text-white font-mono">{dueOnDelivery} ₴</span>
+                    <span className="text-sm font-bold text-white font-mono">{formatPrice(dueOnDelivery)}</span>
                   </div>
                   <p className="text-[10px] text-zinc-500 uppercase leading-relaxed pt-1.5 border-t border-zinc-800/80">
                     {loc(
-                      `• Залишок за одяг (${dueOnDelivery} ₴) зменшено на суму передплати. Доставка сплачується окремо при отриманні.`,
-                      `• Garment balance due (${dueOnDelivery} ₴) has been credited with your prepayment. Shipping is settled separately upon pickup.`,
-                      `• Остаток за одежду (${dueOnDelivery} ₴) уменьшен на сумму предоплаты. Доставка оплачивается отдельно при получении.`
+                      `• Залишок за одяг (${formatPrice(dueOnDelivery)}) зменшено на суму передплати. Доставка сплачується окремо при отриманні.`,
+                      `• Garment balance due (${formatPrice(dueOnDelivery)}) has been credited with your prepayment. Shipping is settled separately upon pickup.`,
+                      `• Остаток за одежду (${formatPrice(dueOnDelivery)}) уменьшен на сумму предоплаты. Доставка оплачивается отдельно при получении.`
                     )}
                   </p>
                 </div>
@@ -876,12 +995,15 @@ export default function OrderPostPage({ removeItem }) {
             </div>
 
             {/* Чекбокс згоди з умовами доставки та повернення (14 днів) */}
-            <div className="border border-zinc-800 bg-[#121212] p-3.5 space-y-2 font-mono">
+            <div className={`border bg-[#121212] p-3.5 space-y-2 font-mono transition-colors ${termsAccepted ? 'border-zinc-700' : 'border-zinc-800'}`}>
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  onChange={(e) => {
+                    setTermsAccepted(e.target.checked);
+                    if (e.target.checked && errorMsg) setErrorMsg("");
+                  }}
                   className="mt-0.5 accent-white w-4 h-4 cursor-pointer shrink-0"
                 />
                 <span className="text-[11px] text-zinc-300 uppercase leading-snug">
@@ -899,22 +1021,25 @@ export default function OrderPostPage({ removeItem }) {
             </div>
 
             <button
+              type="button"
               onClick={fetchConfirmOrder}
-              disabled={!isFormValid || submitting}
-              className={`w-full py-4 uppercase text-xs tracking-[0.3em] font-black transition-all ${isFormValid && !submitting
+              disabled={submitting}
+              className={`w-full py-4 uppercase text-xs tracking-[0.3em] font-black transition-all ${!submitting && isFormValid
                 ? 'bg-white text-black hover:bg-zinc-200 cursor-pointer active:scale-[0.99]'
-                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                : submitting
+                  ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                  : 'bg-zinc-700 text-zinc-100 hover:bg-zinc-600 cursor-pointer'
                 }`}
             >
               {submitting
                 ? t("checkout_btn_processing")
                 : paymentMethod !== 'WayForPay'
                   ? (hasPreOrder
-                    ? loc(`СПЛАТИТИ ПЕРЕДПЛАТУ 50% (${depositDueNow} ₴)`, `PAY 50% DEPOSIT (${depositDueNow} ₴)`, `ОПЛАТИТЬ ПРЕДОПЛАТУ 50% (${depositDueNow} ₴)`)
-                    : loc(`СПЛАТИТИ ПЕРЕДПЛАТУ 150 ₴`, `PAY 150 ₴ DEPOSIT`, `ОПЛАТИТЬ ПРЕДОПЛАТУ 150 ₴`))
+                    ? loc(`СПЛАТИТИ ПЕРЕДПЛАТУ 50% (${formatPrice(depositDueNow)})`, `PAY 50% DEPOSIT (${formatPrice(depositDueNow)})`, `ОПЛАТИТЬ ПРЕДОПЛАТУ 50% (${formatPrice(depositDueNow)})`)
+                    : loc(`СПЛАТИТИ ПЕРЕДПЛАТУ ${formatPrice(depositDueNow)}`, `PAY ${formatPrice(depositDueNow)} DEPOSIT`, `ОПЛАТИТЬ ПРЕДОПЛАТУ ${formatPrice(depositDueNow)}`))
                   : (hasPreOrder
-                    ? loc(`ОФОРМИТИ ПЕРЕДЗАМОВЛЕННЯ (${total} ₴)`, `PRE-ORDER NOW (${total} ₴)`, `ОФОРМИТЬ ПРЕДЗАКАЗ (${total} ₴)`)
-                    : loc(`ОПЛАТИТИ ${total} ₴ (WAYFORPAY)`, `PAY ${total} ₴ (WAYFORPAY)`, `ОПЛАТИТЬ ${total} ₴ (WAYFORPAY)`))}
+                    ? loc(`ОФОРМИТИ ПЕРЕДЗАМОВЛЕННЯ (${formatPrice(total)})`, `PRE-ORDER NOW (${formatPrice(total)})`, `ОФОРМИТЬ ПРЕДЗАКАЗ (${formatPrice(total)})`)
+                    : loc(`ОПЛАТИТИ ${formatPrice(total)} (WAYFORPAY)`, `PAY ${formatPrice(total)} (WAYFORPAY)`, `ОПЛАТИТЬ ${formatPrice(total)} (WAYFORPAY)`))}
             </button>
 
             <p className="text-[10px] text-zinc-500 uppercase tracking-wider text-center leading-relaxed font-mono">
@@ -922,6 +1047,7 @@ export default function OrderPostPage({ removeItem }) {
             </p>
           </div>
         </div>
+        )}
       </div>
 
       {/* Модальне вікно: Умови доставки, огляду на пошті та повернення (14 днів) */}

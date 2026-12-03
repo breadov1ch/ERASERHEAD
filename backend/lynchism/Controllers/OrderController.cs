@@ -24,7 +24,7 @@ namespace lynchism.Controllers
         [HttpPost("checkout")]
         public async Task<ActionResult> GuestCheckout([FromBody] CreateGuestOrderDto dto)
         {
-            var (order, clientCreated, error) = await _orderService.CreateGuestOrderAsync(dto, _emailService);
+            var (order, clientCreated, error, trackingNumber, ttnError) = await _orderService.CreateGuestOrderAsync(dto, _emailService);
             if (order == null)
             {
                 return BadRequest(new { message = error ?? "Failed to create order" });
@@ -36,6 +36,8 @@ namespace lynchism.Controllers
                 clientCreated = clientCreated,
                 email = dto.Email,
                 sum = order.Sum,
+                trackingNumber = order.TrackingNumber,
+                ttnError = ttnError,
                 message = clientCreated 
                     ? "Order confirmed! An account was created and your access key was dispatched to your email."
                     : "Order confirmed! Confirmation was dispatched to your email."
@@ -61,7 +63,9 @@ namespace lynchism.Controllers
                     .Where(p => p.Product != null && p.Product.IsPreOrder)
                     .Sum(p => p.Price * p.Quantity);
             }
-            decimal preOrderDeposit = Math.Round(preOrderSum * 0.5m, 0);
+            decimal preOrderDeposit = preOrderSum > 0
+                ? Math.Max(1m, Math.Round(preOrderSum * 0.5m, 0, MidpointRounding.AwayFromZero))
+                : 0m;
             decimal requiredDeposit = hasPreOrder ? preOrderDeposit : 150m;
             decimal dueOnDelivery = order.Status == "Paid" ? 0 : Math.Max(0, order.Sum - requiredDeposit);
 
@@ -117,9 +121,7 @@ namespace lynchism.Controllers
                 return Unauthorized("Не удалось идентифицировать пользователя.");
             }
             List<OrderDTO> finded_orders = await _orderService.GetOrderByClientId(id);
-            if (finded_orders == null || !finded_orders.Any())
-                return NotFound("You dont have orders yet");
-            return Ok(finded_orders);
+            return Ok(finded_orders ?? new List<OrderDTO>());
         }
 
         [Authorize(Roles = "Admin,Staff,Manager")]

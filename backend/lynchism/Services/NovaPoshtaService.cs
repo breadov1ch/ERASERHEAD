@@ -158,31 +158,13 @@ namespace lynchism.Services
                 ? request.ApiKeyOverride.Trim() 
                 : ApiKey.Trim();
 
-            // Якщо API-ключ відсутній — генеруємо надійний внутрішній номер ТТН (1 замовлення = 1 ТТН)
+            // Якщо API-ключ відсутній у конфігурації — повертаємо чесну помилку
             if (string.IsNullOrWhiteSpace(activeApiKey))
             {
-                string generatedTtn = $"2045{order.Id.ToString().PadLeft(10, '0')}";
-                order.TrackingNumber = generatedTtn;
-                order.TotalWeight = weightGrams;
-                if (order.Status != "Draft" && order.Status != "Pending" && order.Status != "Awaiting_Payment")
-                {
-                    order.Status = "Shipped";
-                }
-                await _context.SaveChangesAsync();
-
                 return new CreateWaybillResultDto
                 {
-                    Success = true,
-                    TrackingNumber = generatedTtn,
-                    OrderId = order.Id,
-                    WeightKg = weightKg,
-                    RedeliverySum = request.RedeliveryMoney ?? 0m,
-                    RecipientPhone = phone,
-                    EstimatedDeliveryDate = DateTime.Now.AddDays(2).ToString("dd.MM.yyyy"),
-                    DeliveryCost = 80m,
-                    Status = "Створено ТТН (Електронний реєстр ERASERHEAD)",
-                    IsTestMode = true,
-                    Message = $"ТТН {generatedTtn} успішно присвоєно замовленню #{order.Id}. Посилку можна відстежувати на сайті!"
+                    Success = false,
+                    Message = "API-ключ Нової Пошти не налаштовано в конфігурації сервера (appsettings.json)."
                 };
             }
 
@@ -699,73 +681,12 @@ namespace lynchism.Services
                 Console.WriteLine($"[NP Tracking API Error]: {ex.Message}");
             }
 
-            // Если номер еще не найден в живой базе Новой Почты:
-            var dbOrder = await _context.Orders
-                .Include(o => o.Products).ThenInclude(p => p.Product)
-                .FirstOrDefaultAsync(o => o.TrackingNumber == cleanTtn);
-
-            int simulatedStep = 1;
-            string recipientCity = "Дніпро";
-            string recipientWarehouse = "Відділення №1: вул. Курчатова, 10";
-            decimal declaredCost = 3200m;
-            decimal weightGrams = 100m;
-            string clientPhone = "380669368037";
-            string clientName = "Клієнт";
-            DateTime orderDate = DateTime.UtcNow;
-
-            decimal fallbackRedelivery = 0m;
-            if (dbOrder != null)
-            {
-                recipientCity = !string.IsNullOrWhiteSpace(dbOrder.DeliveryCity) ? dbOrder.DeliveryCity : "Дніпро";
-                recipientWarehouse = !string.IsNullOrWhiteSpace(dbOrder.DeliveryBranch) 
-                    ? dbOrder.DeliveryBranch 
-                    : (dbOrder.StreetAddress ?? "Відділення №1");
-                declaredCost = dbOrder.Sum;
-                weightGrams = dbOrder.TotalWeight > 0 ? dbOrder.TotalWeight : 100m;
-                clientPhone = dbOrder.Phone;
-                clientName = $"{dbOrder.FirstName} {dbOrder.LastName}".Trim();
-                orderDate = dbOrder.DateOfIssuance;
-                if (dbOrder.Status == "Completed") simulatedStep = 4;
-                else if (dbOrder.Status == "Shipped") simulatedStep = 2;
-                else simulatedStep = 1;
-
-                bool hasPreOrder = dbOrder.Products != null && dbOrder.Products.Any(p => p.Product != null && p.Product.IsPreOrder);
-                decimal preOrderSum = (hasPreOrder && dbOrder.Products != null)
-                    ? dbOrder.Products.Where(p => p.Product != null && p.Product.IsPreOrder).Sum(p => p.Price * p.Quantity)
-                    : 0m;
-                decimal preOrderDeposit = Math.Round(preOrderSum * 0.5m, 0);
-                if (string.Equals(dbOrder.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallbackRedelivery = Math.Max(0m, dbOrder.Sum - preOrderDeposit);
-                }
-                else if (string.Equals(dbOrder.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase) || string.Equals(dbOrder.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase))
-                {
-                    fallbackRedelivery = Math.Max(0m, dbOrder.Sum - 150m);
-                }
-            }
-
-            string expectedDate = orderDate.AddDays(2).ToString("dd.MM.yyyy");
-
+            // Якщо номер не знайдено в базі Нової Пошти:
             return new TrackingResultDto
             {
-                Success = true,
+                Success = false,
                 TrackingNumber = cleanTtn,
-                CurrentStep = simulatedStep,
-                StatusCode = "1",
-                StatusName = "Електронну накладну створено. Очікується передача від відправника",
-                CitySender = SenderCity,
-                CityRecipient = recipientCity,
-                WarehouseRecipient = recipientWarehouse,
-                ScheduledDeliveryDate = expectedDate,
-                ActualDeliveryDate = null,
-                WeightKg = Math.Max(0.1m, Math.Round(weightGrams / 1000m, 2)),
-                DeclaredCost = declaredCost,
-                DeliveryCost = 80m,
-                RedeliverySum = fallbackRedelivery,
-                RecipientPhone = clientPhone,
-                RecipientName = clientName,
-                IsSimulated = true,
-                Stages = GenerateStages(simulatedStep, expectedDate, null, SenderCity, recipientCity, recipientWarehouse)
+                ErrorMessage = $"Посилку за номером {cleanTtn} не знайдено в системі Нової Пошти. Будь ласка, перевірте правильність 14-значного номера експрес-накладної."
             };
         }
 
@@ -778,7 +699,7 @@ namespace lynchism.Services
                 "5" or "6" => 2,
                 "7" or "8" => 3,
                 "9" or "10" or "11" => 4,
-                _ => 2
+                _ => 1
             };
         }
 

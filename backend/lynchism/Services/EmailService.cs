@@ -16,6 +16,7 @@ namespace lynchism.Services
     {
         private readonly IConfiguration _config;
         private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        public string? LastError { get; private set; }
 
         public EmailService(IConfiguration config)
         {
@@ -47,6 +48,7 @@ namespace lynchism.Services
 
         public async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlBody)
         {
+            LastError = null;
             Console.WriteLine($"\n==================================================");
             Console.WriteLine($"[DISPATCH EMAIL TO: {toEmail}]");
             Console.WriteLine($"SUBJECT: {subject}");
@@ -60,7 +62,8 @@ namespace lynchism.Services
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", resendApiKey);
-                    string from = _config["Resend:From"] ?? "ERASERHEAD <onboarding@resend.dev>";
+                    request.Headers.TryAddWithoutValidation("User-Agent", "ERASERHEAD-Store/1.0");
+                    string from = _config["Resend:From"] ?? Environment.GetEnvironmentVariable("RESEND_FROM") ?? "ERASERHEAD <onboarding@resend.dev>";
                     var payload = new
                     {
                         from = from,
@@ -174,8 +177,9 @@ namespace lynchism.Services
                     }
                     catch (Exception ex)
                     {
+                        var detail = ex.InnerException?.Message ?? ex.Message;
                         Console.ForegroundColor = ConsoleColor.Yellow;
-                        Console.WriteLine($"[SMTP ATTEMPT {attempt} FAILED]: {ex.Message}");
+                        Console.WriteLine($"[SMTP ATTEMPT {attempt} FAILED]: {ex.Message} | Inner: {detail}");
                         Console.ResetColor();
 
                         if (attempt == 1)
@@ -185,14 +189,16 @@ namespace lynchism.Services
                         }
 
                         Console.ForegroundColor = ConsoleColor.Red;
-                        Console.WriteLine($"[SMTP ERROR FINAL]: Не удалось отправить письмо через {smtpHost}:{port} после 2 попыток: {ex.Message}");
+                        Console.WriteLine($"[SMTP ERROR FINAL]: Не удалось отправить письмо через {smtpHost}:{port} после 2 попыток: {detail}");
                         Console.ResetColor();
+                        LastError = detail;
                         return false;
                     }
                 }
             }
 
-            return true;
+            Console.WriteLine($"[EMAIL ERROR]: Жоден поштовий шлюз (Resend / Brevo / SMTP) не зміг доставити лист на {toEmail}.");
+            return false;
         }
 
         public async Task<bool> SendWelcomePasswordEmailAsync(string toEmail, string password, string name)

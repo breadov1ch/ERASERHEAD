@@ -30,7 +30,7 @@ export default function ToastNotification() {
   if (!toast) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[9999] font-mono animate-fade-in max-w-sm w-full">
+    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[9999] font-mono animate-fade-in sm:max-w-sm sm:w-full">
       <div className="bg-[#0b0b0b] border border-zinc-700 text-white p-4 shadow-2xl flex items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="text-[9px] text-zinc-500 uppercase tracking-widest block font-bold">

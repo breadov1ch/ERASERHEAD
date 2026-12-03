@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import loadingGif1 from '../assets/loading.gif';
 import { useTranslation } from '../i18n';
 import { API_URL } from '../config';
+import { mergeGuestCartWithServer } from '../cartManager';
 import VerificationCodeInput from '../components/VerificationCodeInput';
 import { triggerToast } from '../components/ToastNotification';
 import GoogleAuthButton from '../components/GoogleAuthButton';
@@ -158,12 +159,15 @@ export default function RegisterPage() {
       // Сохраняем токены
       if (data?.accessToken) {
         localStorage.setItem("access_token", data.accessToken);
+        await mergeGuestCartWithServer(data.accessToken).catch(() => {});
       }
       if (data?.refreshToken) {
         localStorage.setItem("refresh_token", data.refreshToken);
       }
+      localStorage.setItem("token_timestamp", String(Date.now()));
 
       window.dispatchEvent(new Event("authChanged"));
+      window.dispatchEvent(new Event("cartUpdated"));
       triggerToast(t("auth_registration_success") || loc("Реєстрація успішна! Ласкаво просимо.", "Registration successful! Welcome.", "Регистрация успешна! Добро пожаловать."));
       setStep(3);
 

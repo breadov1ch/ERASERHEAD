@@ -115,6 +115,16 @@ namespace lynchism.Services
             }
             return false;
         }
+        public async Task<bool> ClearCartByClientId(int clientId)
+        {
+            var items = await _context.CartItems.Where(c => c.ClientId == clientId).ToListAsync();
+            if (items.Any())
+            {
+                _context.CartItems.RemoveRange(items);
+                await _context.SaveChangesAsync();
+            }
+            return true;
+        }
         public async Task<CartItem?> ChangeProductQuantity(int cartId, int quantity)
         {
             if (quantity <= 0) return null;

@@ -65,7 +65,6 @@ export default function Catalog() {
   const [minOfMax, setMinOfMax] = useState(0);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [wishlistState, setWishlistState] = useState(getWishlist());
-  const [isScrolled, setIsScrolled] = useState(false);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
 
   // Умная пагинация (порционная подгрузка)
@@ -79,14 +78,6 @@ export default function Catalog() {
     if (qCategory) setCategory(qCategory);
     if (qGender) setGender(qGender);
   }, [searchParams]);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 200);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   const activeFiltersCount =
     (gender !== "All" && gender !== "" ? 1 : 0) +
@@ -118,7 +109,7 @@ export default function Catalog() {
   const dispatch = useDispatch();
   const { products, loading } = useSelector(state => state.products);
   const navigate = useNavigate();
-  const { t, lang, loc } = useTranslation();
+  const { t, loc } = useTranslation();
 
   useEffect(() => {
     const cat = searchParams.get("category");
@@ -275,18 +266,24 @@ export default function Catalog() {
     { key: "Accessories", label: t("cat_accessories") || loc("Аксесуари", "Accessories", "Аксессуары") }
   ];
 
+  const CATEGORY_KEYS = [
+    "All", "Hoodies", "TShirts", "Sweatpants", "Shorts", "Pants",
+    "Sweaters", "WinterJackets", "MidseasonJackets", "Windbreakers", "Headwear", "Accessories"
+  ];
+
   const categoryCounts = useMemo(() => {
     const counts = { All: products.length };
-    categoryTabs.forEach(tab => {
-      if (tab.key !== "All") {
-        counts[tab.key] = products.filter(p => isProductMatchingCategory(p, tab.key)).length;
+    CATEGORY_KEYS.forEach(key => {
+      if (key !== "All") {
+        counts[key] = products.filter(p => isProductMatchingCategory(p, key)).length;
       }
     });
     return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products]);
 
   return (
-    <div className="bg-[#131313] text-zinc-100 min-h-screen py-6 sm:py-8 px-4 sm:px-6 lg:px-8 font-mono overflow-x-hidden max-w-full">
+    <div className="bg-[#131313] text-zinc-100 min-h-screen py-6 sm:py-8 px-4 sm:px-6 lg:px-8 font-mono overflow-x-clip max-w-full">
       <div className="max-w-7xl mx-auto space-y-6">
 
         {/* Заголовок каталога (Компактный на телефоне) */}
@@ -307,11 +304,17 @@ export default function Catalog() {
         </div>
 
         {/* ЛИПКАЯ ПАНЕЛЬ ТОЛЬКО КАТЕГОРИЙ ВВЕРХУ (ОСТАЕТСЯ СТАТИЧНОЙ ПРИ СКРОЛЛЕ) */}
-        <div className="sticky top-[47px] sm:top-[51px] z-30 bg-[#131313]/95 backdrop-blur-md border-b border-zinc-800 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2 sm:py-2.5 shadow-xl transition-all">
+        <div className="sticky top-[78px] sm:top-[84px] z-30 bg-[#131313]/95 backdrop-blur-md border-b border-zinc-800 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2 sm:py-2.5 shadow-xl transition-all">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-            {/* Линейка категорий: на мобилке горизонтальный скролл, на планшетах и ПК аккуратный перенос (flex-wrap), чтобы ни один элемент не вылезал за грань */}
+            {/* Показываем только непустые категории (или активную), чтобы не перегружать интерфейс */}
             <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible flex-nowrap sm:flex-wrap no-scrollbar py-0.5 flex-1 min-w-0">
-              {categoryTabs.map((tab) => {
+              {categoryTabs
+                .filter((tab) => {
+                  const count = categoryCounts[tab.key] ?? 0;
+                  const isTabActive = category.toLowerCase() === tab.key.toLowerCase();
+                  return tab.key === "All" || isTabActive || products.length === 0 || count > 0;
+                })
+                .map((tab) => {
                 const isTabActive = category.toLowerCase() === tab.key.toLowerCase();
                 const count = categoryCounts[tab.key] ?? 0;
                 return (
@@ -579,7 +582,7 @@ export default function Catalog() {
         <div className="flex flex-col lg:flex-row items-start gap-6 xl:gap-8 pt-2">
 
           {/* ЛЕВЫЙ СТИКИ-САЙДБАР ФИЛЬТРОВ (ДЛЯ ПК) */}
-          <aside className="hidden lg:block w-64 xl:w-72 shrink-0 sticky top-[135px] self-start space-y-4 bg-[#141414] border border-zinc-800 p-4 font-mono text-xs shadow-xl">
+          <aside className="hidden lg:block w-64 xl:w-72 shrink-0 sticky top-[148px] self-start space-y-4 bg-[#141414] border border-zinc-800 p-4 font-mono text-xs shadow-xl">
             {/* Шапка фильтров */}
             <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
               <div className="flex items-center gap-2">

@@ -327,21 +327,14 @@ export default function OrderDetail() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <Link
-                      to={`/track/${order.trackingNumber}`}
-                      target="_blank"
-                      className="text-center py-2.5 px-3 text-xs font-bold uppercase tracking-wider bg-amber-400 text-black hover:bg-amber-300 font-mono transition-colors block shadow-md"
-                    >
-                      Відстежити на сайті →
-                    </Link>
+                  <div>
                     <a
-                      href={`https://novaposhta.ua/tracking/?cargo_number=${order.trackingNumber}`}
+                      href={`https://novaposhta.ua/tracking/${order.trackingNumber}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-center py-2.5 px-3 text-xs font-bold uppercase tracking-wider bg-zinc-800 text-zinc-200 hover:bg-zinc-700 hover:text-white border border-zinc-600 font-mono transition-colors block"
+                      className="text-center py-2.5 px-3 text-xs font-bold uppercase tracking-wider bg-amber-400 text-black hover:bg-amber-300 font-mono transition-colors block shadow-md"
                     >
-                      Сайт НП ↗
+                      Відкрити на сайті Нової Пошти ↗
                     </a>
                   </div>
 

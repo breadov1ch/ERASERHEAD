@@ -4,7 +4,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from './i18n';
 import { useCurrency } from './currency';
 import { API_URL } from './config';
-import { playClickSound } from './soundEffects';
 
 const Header = ({ cartCount }) => {
   const location = useLocation();
@@ -161,12 +160,11 @@ const Header = ({ cartCount }) => {
   const navItems = [
     { name: t("nav_home"), path: '/' },
     { name: t("nav_catalog"), path: '/catalog' },
-    { name: loc('Трекінг', 'Tracking', 'Трекинг'), path: '/tracking' },
     { name: t("nav_about"), path: '/about' },
   ];
 
   return (
-    <header className="sticky top-0 z-50 bg-[#141414]/95 border-b border-zinc-700 backdrop-blur-md select-none transition-all duration-300 shadow-md w-full max-w-full overflow-hidden">
+    <header className="sticky top-0 z-[100] bg-[#141414]/95 border-b border-zinc-700 backdrop-blur-md transition-all duration-300 shadow-md w-full max-w-full">
       {/* Бесконечный интерактивный конвейер сверху (drag & roll) */}
       <div 
         onMouseDown={(e) => {
@@ -207,20 +205,20 @@ const Header = ({ cartCount }) => {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-3 sm:px-8 py-3 sm:py-3.5 max-w-[1700px] mx-auto w-full">
+      <div className="flex items-center justify-between px-3 sm:px-8 py-3 sm:py-3.5 max-w-[1700px] mx-auto w-full relative z-[101]">
         
         {/* ЛЕВАЯ ЧАСТЬ: Логотип и Навигация */}
         <div className="flex items-center gap-8 lg:gap-12">
           <Link 
             to="/" 
             onClick={() => setIsOpen(false)}
-            className="text-white text-xl sm:text-2xl font-black tracking-[0.1em] uppercase hover:opacity-80 transition-opacity"
+            className="text-white text-xl sm:text-2xl font-black tracking-[0.1em] uppercase hover:opacity-80 transition-opacity cursor-pointer relative z-[102]"
           >
             ERASERHEAD
           </Link>
           
           {/* Десктопная навигация */}
-          <nav className="hidden lg:flex items-center gap-7 text-xs font-bold tracking-[0.15em] uppercase">
+          <nav className="hidden lg:flex items-center gap-7 text-xs font-bold tracking-[0.15em] uppercase relative z-[102]">
             {navItems.map((item) => {
               const currentFull = location.pathname + location.search;
               const isActive = item.path === '/' 
@@ -233,8 +231,8 @@ const Header = ({ cartCount }) => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`transition-colors duration-200 ${
-                    isActive ? 'text-white border-b-2 border-white pb-0.5' : 'text-zinc-400 hover:text-white'
+                  className={`cursor-pointer transition-colors duration-200 py-1 ${
+                    isActive ? 'text-white border-b-2 border-white pb-0.5 font-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   {item.name}
@@ -246,7 +244,7 @@ const Header = ({ cartCount }) => {
             {user && (user.role === 'Admin' || user.role === 'Staff' || user.role === 'Manager') && (
               <Link
                 to="/admin"
-                className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 border border-zinc-700 text-zinc-300 hover:text-white hover:border-white transition-colors bg-zinc-950 font-mono"
+                className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 border border-zinc-700 text-zinc-300 hover:text-white hover:border-white transition-colors bg-zinc-950 font-mono cursor-pointer"
               >
                 [ADMIN_PANEL]
               </Link>
@@ -306,7 +304,7 @@ const Header = ({ cartCount }) => {
             <Link 
               to="/profile" 
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2 text-zinc-300 hover:text-white transition-colors p-1 group"
+              className="flex items-center gap-2 text-zinc-300 hover:text-white transition-colors p-1 group cursor-pointer relative z-[102]"
               aria-label="Profile"
             >
               <div className="w-5 h-5 rounded-none bg-zinc-800 border border-zinc-700 group-hover:border-white flex items-center justify-center text-[10px] font-bold text-white overflow-hidden">
@@ -329,7 +327,7 @@ const Header = ({ cartCount }) => {
             <Link 
               to="/login" 
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors p-1"
+              className="flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors p-1 cursor-pointer relative z-[102]"
               aria-label="Sign In"
             >
               <UserIcon className="w-4 h-4 stroke-[1.6]" />
@@ -343,7 +341,7 @@ const Header = ({ cartCount }) => {
           <Link 
             to="/cart" 
             onClick={() => setIsOpen(false)}
-            className="flex items-center gap-2 text-zinc-300 hover:text-white transition-colors p-1 group"
+            className="flex items-center gap-2 text-zinc-300 hover:text-white transition-colors p-1 group cursor-pointer relative z-[102]"
             aria-label="Shopping Bag"
           >
             <div className="relative flex items-center">

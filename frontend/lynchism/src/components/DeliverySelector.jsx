@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useTranslation } from '../i18n';
 
 export const getCarriers = (loc) => [
@@ -63,7 +63,7 @@ export default function DeliverySelector({
   initialCity = 'Дніпро'
 }) {
   const { t, loc } = useTranslation();
-  const CARRIERS = getCarriers(loc);
+  const CARRIERS = useMemo(() => getCarriers(loc), [loc]);
 
   const [selectedCarrier, setSelectedCarrier] = useState('Nova Poshta');
   const [deliveryType, setDeliveryType] = useState('Warehouse');
@@ -109,8 +109,14 @@ export default function DeliverySelector({
     onChangeRef.current = onChange;
   }, [onChange]);
 
-  const currentCarrierObj = CARRIERS.find(c => c.id === selectedCarrier) || CARRIERS[0];
-  const currentTypeObj = currentCarrierObj.types.find(t => t.id === deliveryType) || currentCarrierObj.types[0];
+  const currentCarrierObj = useMemo(
+    () => CARRIERS.find(c => c.id === selectedCarrier) || CARRIERS[0],
+    [CARRIERS, selectedCarrier]
+  );
+  const currentTypeObj = useMemo(
+    () => currentCarrierObj.types.find(t => t.id === deliveryType) || currentCarrierObj.types[0],
+    [currentCarrierObj, deliveryType]
+  );
 
   // Проверка закрытых поштоматов (лайфхак: предупреждение о подъездах и закрытой территории)
   const isRestrictedBranch = (desc) => {
@@ -369,7 +375,9 @@ export default function DeliverySelector({
     setIsBranchDropdownOpen(false);
   };
 
-  // Передача данных в родительскую форму чекаута
+  const lastEmittedRef = useRef('');
+
+  // Передача данных в родительскую форму чекаута (с защитой от бесконечных циклов рендера)
   useEffect(() => {
     let fullAddress = '';
     let branchValue = '';
@@ -394,19 +402,27 @@ export default function DeliverySelector({
       fullAddress = branchValue ? `${selectedCity}, ${branchValue}` : '';
     }
 
+    const payload = {
+      carrier: currentCarrierObj.name,
+      carrierId: currentCarrierObj.id,
+      deliveryType: currentTypeObj.name,
+      deliveryTypeId: currentTypeObj.id,
+      city: selectedCity,
+      branch: branchValue,
+      fullAddress: fullAddress,
+      deliveryCost: 0,
+      timeEstimate: hasPreOrder ? loc('10–14 робочих днів', '10–14 business days', '10–14 рабочих дней') : currentTypeObj.time,
+      isRestrictedLocation: isSelectedRestricted
+    };
+
+    const fingerprint = JSON.stringify(payload);
+    if (lastEmittedRef.current === fingerprint) {
+      return;
+    }
+    lastEmittedRef.current = fingerprint;
+
     if (onChangeRef.current) {
-      onChangeRef.current({
-        carrier: currentCarrierObj.name,
-        carrierId: currentCarrierObj.id,
-        deliveryType: currentTypeObj.name,
-        deliveryTypeId: currentTypeObj.id,
-        city: selectedCity,
-        branch: branchValue,
-        fullAddress: fullAddress,
-        deliveryCost: 0,
-        timeEstimate: hasPreOrder ? loc('10–14 робочих днів', '10–14 business days', '10–14 рабочих дней') : currentTypeObj.time,
-        isRestrictedLocation: isSelectedRestricted
-      });
+      onChangeRef.current(payload);
     }
   }, [
     selectedCarrier, deliveryType, selectedCity, selectedBranch, branchSearch, 
@@ -698,7 +714,7 @@ export default function DeliverySelector({
                       }}
                       className="p-2.5 bg-[#141414] border border-zinc-600 flex justify-between items-center gap-2 font-mono cursor-pointer hover:border-zinc-400 transition-colors"
                     >
-                      <div className="text-xs text-white leading-snug truncate">
+                      <div className="text-xs text-white leading-snug break-words">
                         <span className="text-emerald-400 font-bold mr-1.5">✓</span>
                         {typeof selectedBranch === 'string' ? selectedBranch : getBranchDescription(selectedBranch)}
                       </div>

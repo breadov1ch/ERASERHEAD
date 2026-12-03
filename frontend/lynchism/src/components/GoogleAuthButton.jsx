@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from '../config';
+import { mergeGuestCartWithServer } from '../cartManager';
 import { useTranslation } from '../i18n';
 import { triggerToast } from './ToastNotification';
 import { playClickSound } from '../soundEffects';
@@ -35,7 +36,9 @@ export default function GoogleAuthButton({ onError, onSuccess, text = "signin" }
       localStorage.setItem("access_token", data.accessToken);
       localStorage.setItem("refresh_token", data.refreshToken);
       localStorage.setItem("token_timestamp", String(Date.now()));
+      await mergeGuestCartWithServer(data.accessToken).catch(() => {});
       window.dispatchEvent(new Event("authChanged"));
+      window.dispatchEvent(new Event("cartUpdated"));
 
       const userName = data.user?.name || "User";
       triggerToast(loc(

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
 import { refreshTokens, initTokenRefresher } from './api';
 import { getGuestCartCount } from './cartManager';
 import { LanguageProvider } from './i18n';
@@ -7,7 +7,6 @@ import { CurrencyProvider } from './currency';
 import ScrollToTop from './ScrollToTop';
 
 // Общие модальные окна
-import WelcomeModal from './components/WelcomeModal';
 import CookieBanner from './components/CookieBanner';
 import ToastNotification from './components/ToastNotification';
 
@@ -31,7 +30,6 @@ import OrderPostPage from './pages/OrderPostPage';
 import ConfirmationPage from './pages/ConfirmationPage';
 import ProfilePage from './pages/ProfilePage';
 import About from './pages/About';
-import TrackingPage from './pages/TrackingPage';
 
 // Админские страницы
 import AdminPanel from './pages/admin/AdminPanel';
@@ -104,7 +102,6 @@ function AppContent() {
 
   return (
     <BrowserRouter>
-      <WelcomeModal />
       <Header cartCount={cartItemsCount} />
       <ScrollToTop />
       <Routes>
@@ -123,8 +120,8 @@ function AppContent() {
         <Route path='/confirmation_page/:id' element={<ConfirmationPage />} />
         
         <Route path='/profile' element={<ProfilePage updateCart={refreshCartCount} />} />
-        <Route path='/tracking' element={<TrackingPage />} />
-        <Route path='/track/:trackingNumber?' element={<TrackingPage />} />
+        <Route path='/tracking' element={<Navigate to='/profile' replace />} />
+        <Route path='/track/*' element={<Navigate to='/profile' replace />} />
         
         {/* Админские роуты */}
         <Route path='/admin' element={<AdminPanel />} />

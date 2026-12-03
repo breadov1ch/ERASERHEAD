@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { refreshTokens } from '../api';
 import { addToGuestCart } from '../cartManager';
 import { isInWishlist, toggleWishlist } from '../wishlistManager';
@@ -58,8 +58,9 @@ export default function ProductPage({ updateCart }) {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      triggerToast(loc("Посилання скопійовано в буфер обміну ✓", "Link copied to clipboard ✓", "Ссылка скопирована в буфер обмена ✓"));
+      triggerToast(loc("Посилання скопійовано ✓", "Link copied to clipboard ✓", "Ссылка скопирована ✓"));
       setTimeout(() => setCopiedLink(false), 3000);
+      return;
     } catch (e) {
       console.warn(e);
     }
@@ -311,8 +312,12 @@ export default function ProductPage({ updateCart }) {
   // Переключение фото стрелками клавиатуры и закрытие по Esc
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'ArrowLeft') handlePrevImage();
-      if (e.key === 'ArrowRight') handleNextImage();
+      if (e.key === 'ArrowLeft') {
+        setActiveImageIndex(prev => prev === 0 ? Math.max(0, imagesList.length - 1) : prev - 1);
+      }
+      if (e.key === 'ArrowRight') {
+        setActiveImageIndex(prev => prev >= imagesList.length - 1 ? 0 : prev + 1);
+      }
       if (e.key === 'Escape' && lightboxOpen) setLightboxOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -332,8 +337,8 @@ export default function ProductPage({ updateCart }) {
     setSizeError(false);
   };
 
-  const addToCart = async (e) => {
-    e.preventDefault();
+  const addToCart = async (e, redirectToCheckout = false) => {
+    if (e && e.preventDefault) e.preventDefault();
     if (!selectedSize) {
       setSizeError(true);
       triggerToast(t("product_select_size_warn"));
@@ -346,19 +351,32 @@ export default function ProductPage({ updateCart }) {
     const token = localStorage.getItem("access_token");
     const variantText = selectedColor ? `${selectedSize} / ${selectedColor}` : selectedSize;
 
-    const fallbackGuestAdd = () => {
-      const res = addToGuestCart(product, selectedSize, 1, selectedColor);
-      if (!res.success && res.maxReached) {
-        triggerToast(`${t("cart_stock_limit_reached")} (${res.maxStock} шт.)`);
-        setAdding(false);
-        return;
-      }
+    const finishSuccess = () => {
       if (updateCart) updateCart();
       window.dispatchEvent(new Event("cartUpdated"));
+      if (redirectToCheckout) {
+        navigate("/checkout");
+        return;
+      }
       triggerToast(`${product?.name} [${variantText}] ${t("product_added_toast")}`, {
         linkText: t("product_to_cart"),
         linkUrl: "/cart"
       });
+    };
+
+    const fallbackGuestAdd = () => {
+      const res = addToGuestCart(product, selectedSize, 1, selectedColor);
+      if (!res.success && res.maxReached) {
+        if (redirectToCheckout) {
+          navigate("/checkout");
+          setAdding(false);
+          return;
+        }
+        triggerToast(`${t("cart_stock_limit_reached")} (${res.maxStock} шт.)`);
+        setAdding(false);
+        return;
+      }
+      finishSuccess();
       setAdding(false);
     };
 
@@ -410,12 +428,7 @@ export default function ProductPage({ updateCart }) {
         return;
       }
 
-      if (updateCart) updateCart();
-      window.dispatchEvent(new Event("cartUpdated"));
-      triggerToast(`${product?.name} [${variantText}] ${t("product_added_toast")}`, {
-        linkText: t("product_to_cart"),
-        linkUrl: "/cart"
-      });
+      finishSuccess();
     } catch (err) {
       fallbackGuestAdd();
     } finally {
@@ -484,7 +497,25 @@ export default function ProductPage({ updateCart }) {
   }
 
   return (
-    <div className="bg-[#131313] text-zinc-100 min-h-screen py-6 sm:py-10 px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20 font-mono overflow-x-hidden max-w-full">
+    <div className="bg-[#131313] text-zinc-100 min-h-screen py-6 sm:py-10 px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20 font-mono overflow-x-clip max-w-full">
+      {/* Хлібні крихти для швидкого повернення */}
+      <div className="max-w-6xl mx-auto mb-4 flex items-center gap-2 text-[11px] uppercase tracking-widest text-zinc-400">
+        <Link to="/catalog" className="hover:text-white transition-colors">
+          ← {loc("Каталог", "Catalog", "Каталог")}
+        </Link>
+        {product?.category && (
+          <>
+            <span className="text-zinc-600">/</span>
+            <Link
+              to={`/catalog?category=${encodeURIComponent(product.category)}`}
+              className="hover:text-white transition-colors"
+            >
+              {product.category}
+            </Link>
+          </>
+        )}
+      </div>
+
       {/* Центрированный аккуратный контейнер с отступами по бокам, не на весь экран */}
       <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-[460px_1fr] xl:grid-cols-[500px_1fr] gap-8 lg:gap-12 items-start w-full min-w-0">
 
@@ -880,15 +911,31 @@ export default function ProductPage({ updateCart }) {
             )}
           </div>
 
-          {/* Кнопка добавления в корзину */}
-          <button
-            type="button"
-            disabled={adding}
-            onClick={addToCart}
-            className="w-full py-4 rounded-none font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-50 mt-4 bg-white hover:bg-zinc-200 text-black btn-press"
-          >
-            {adding ? t("product_adding") : t("product_add_to_cart")}
-          </button>
+          {/* Кнопки добавления в корзину и быстрой покупки */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+            <button
+              type="button"
+              disabled={adding}
+              onClick={(e) => addToCart(e, false)}
+              className="w-full py-4 rounded-none font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-50 bg-white hover:bg-zinc-200 text-black btn-press"
+            >
+              {adding ? t("product_adding") : t("product_add_to_cart")}
+            </button>
+            <button
+              type="button"
+              disabled={adding}
+              onClick={(e) => addToCart(e, true)}
+              className="w-full py-4 rounded-none font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-50 border border-white bg-[#111111] hover:bg-zinc-900 text-white btn-press"
+            >
+              ⚡ {loc("КУПИТИ ЗАРАЗ", "BUY NOW", "КУПИТЬ СЕЙЧАС")}
+            </button>
+          </div>
+
+          {Number(product?.price || 0) >= 2000 && (
+            <div className="text-[11px] font-mono text-emerald-400 bg-emerald-950/30 border border-emerald-700/50 px-3 py-2 uppercase tracking-wider">
+              ✓ {loc("Діє безкоштовна доставка при 100% оплаті онлайн", "Free shipping available with 100% online payment", "Действует бесплатная доставка при 100% оплате онлайн")}
+            </div>
+          )}
 
           {/* Плашка информации о предзаказе */}
           {product?.isPreOrder && (
