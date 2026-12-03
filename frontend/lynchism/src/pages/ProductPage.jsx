@@ -842,41 +842,10 @@ export default function ProductPage({ updateCart }) {
                 ? product.sizes
                 : [{ size: "ONE SIZE", quantity: 10 }];
               const sizesList = sortSizesDesc(rawSizes);
+              const isSingleSize = sizesList.length === 1;
 
-              // Если всего один размер (например ONE SIZE для шапки/аксессуара)
-              if (sizesList.length === 1) {
-                const single = sizesList[0];
-                const isAvail = product?.isPreOrder || (single.quantity || 0) > 0;
-                const isSel = selectedSize === single.size;
-
-                return (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      disabled={!isAvail}
-                      onClick={() => handleSelectSize(single.size)}
-                      className={`w-full py-3 sm:py-3.5 px-3 sm:px-4 rounded-none font-bold text-xs uppercase tracking-widest font-mono flex flex-wrap items-center justify-between gap-2 border cursor-pointer transition-all ${!isAvail
-                        ? 'border-red-900/50 bg-red-950/20 text-red-400 line-through cursor-not-allowed'
-                        : isSel
-                          ? 'border-white bg-white text-black font-black shadow-lg'
-                          : 'border-zinc-700 bg-[#121212] text-white hover:border-white'
-                        }`}
-                    >
-                      <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-zinc-400">{t("product_size")}</span>
-                        <span className="text-sm font-black underline underline-offset-4">{single.size}</span>
-                      </span>
-                      <span className={`text-[10px] sm:text-[11px] font-mono shrink-0 ${isSel ? 'text-zinc-800 font-bold' : (product?.isPreOrder ? 'text-zinc-300' : 'text-emerald-400')}`}>
-                        {product?.isPreOrder ? loc('Передзамовлення (10-14 днів)', 'Pre-order (10-14 days)', 'Предзаказ (10-14 дней)') : (isAvail ? t("product_in_stock") : t("product_out_of_stock"))}
-                      </span>
-                    </button>
-                  </div>
-                );
-              }
-
-              // Если несколько размеров
               return (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                <div className={isSingleSize ? "flex flex-wrap gap-2" : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"}>
                   {sizesList.map((sizeObj) => {
                     const sz = sizeObj.size;
                     const isAvailable = product?.isPreOrder || (sizeObj.quantity || 0) > 0;
@@ -888,14 +857,14 @@ export default function ProductPage({ updateCart }) {
                         type="button"
                         disabled={!isAvailable}
                         onClick={() => handleSelectSize(sz)}
-                        className={`py-3 rounded-none text-xs font-bold transition-all relative flex flex-col items-center justify-center border font-mono cursor-pointer ${!isAvailable
+                        className={`${isSingleSize ? "px-6 min-w-[110px]" : ""} py-3 rounded-none text-xs font-bold transition-all relative flex items-center justify-center border font-mono cursor-pointer focus:outline-none ${!isAvailable
                           ? 'opacity-25 bg-[#121212] border-zinc-800 text-zinc-600 line-through cursor-not-allowed'
                           : isSelected
                             ? 'border-white bg-white text-black shadow-lg font-black'
                             : 'border-zinc-700 bg-[#121212] text-zinc-200 hover:border-zinc-400'
                           }`}
                       >
-                        <span className="text-xs uppercase">{sz}</span>
+                        <span className="text-xs uppercase tracking-wider">{sz}</span>
                       </button>
                     );
                   })}
