@@ -16,6 +16,8 @@ namespace lynchism.Services
     {
         private readonly IConfiguration _config;
         private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        // Apps Script отвечает дольше почтовых API, но должен уложиться в 15 секунд, которые ждёт сайт
+        private static readonly HttpClient _gmailScriptClient = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
         public string? LastError { get; private set; }
 
         public EmailService(IConfiguration config)
@@ -51,6 +53,14 @@ namespace lynchism.Services
             Console.WriteLine($"\n==================================================");
             Console.WriteLine($"[DISPATCH EMAIL TO: {toEmail}]");
             Console.WriteLine($"SUBJECT: {subject}");
+
+            // 0. Свой Gmail через Apps Script. Если настроен, другие способы не пробуем:
+            // на Render SMTP заблокирован и только тянет время, пока сайт не оборвёт запрос
+            string gmailScriptUrl = (_config["GmailScript:Url"] ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(gmailScriptUrl))
+            {
+                return await SendViaGmailScriptAsync(gmailScriptUrl, toEmail, subject, htmlBody);
+            }
 
             // 1. ПРИОРИТЕТ: HTTP REST API (Resend) - Работает на Render Free, Vercel, AWS без блокировок SMTP портов
             string resendApiKey = (_config["Resend:ApiKey"] ?? Environment.GetEnvironmentVariable("RESEND_API_KEY") ?? "").Trim();
@@ -197,6 +207,42 @@ namespace lynchism.Services
             }
 
             Console.WriteLine($"[EMAIL ERROR]: Жоден поштовий шлюз (Resend / Brevo / SMTP) не зміг доставити лист на {toEmail}.");
+            return false;
+        }
+
+        /// <summary>Передаёт письмо скрипту backend/gmail-relay.gs, и тот отправляет его из Gmail по HTTPS.</summary>
+        private async Task<bool> SendViaGmailScriptAsync(string url, string toEmail, string subject, string htmlBody)
+        {
+            try
+            {
+                var payload = new
+                {
+                    secret = (_config["GmailScript:Secret"] ?? "").Trim(),
+                    to = toEmail.Trim(),
+                    subject,
+                    html = htmlBody
+                };
+                using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                using var response = await _gmailScriptClient.PostAsync(url, content);
+                using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+                if (result.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
+                {
+                    Console.WriteLine($"[GMAIL SCRIPT SUCCESS]: Письмо отправлено для {toEmail}");
+                    return true;
+                }
+                LastError = result.RootElement.TryGetProperty("error", out var error) ? error.ToString() : "скрипт Gmail не подтвердил отправку";
+            }
+            catch (JsonException)
+            {
+                LastError = "скрипт Gmail ответил не так, как ожидалось: проверьте URL и доступ для всех";
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.Message;
+            }
+
+            Console.WriteLine($"[GMAIL SCRIPT ERROR]: {LastError}");
             return false;
         }
 
