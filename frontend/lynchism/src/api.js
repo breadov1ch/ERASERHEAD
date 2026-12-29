@@ -109,15 +109,16 @@ export const initTokenRefresher = () => {
     }
   };
 
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") onFocusOrVisible();
+  };
+
   window.addEventListener("focus", onFocusOrVisible);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      onFocusOrVisible();
-    }
-  });
+  document.addEventListener("visibilitychange", onVisibility);
 
   return () => {
     clearInterval(intervalId);
     window.removeEventListener("focus", onFocusOrVisible);
+    document.removeEventListener("visibilitychange", onVisibility);
   };
 };

@@ -11,11 +11,16 @@ namespace lynchism.DTO
         public string Status { get; set; } = string.Empty;
         public string? StreetAddress { get; set; }
         public string? Phone { get; set; }
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
+        public string? Email { get; set; }
         public string? PaymentMethod { get; set; }
         public string? Carrier { get; set; }
         public string? DeliveryType { get; set; }
         public string? DeliveryBranch { get; set; }
         public string? DeliveryCity { get; set; }
+        public string? Country { get; set; }
+        public string? ZipCode { get; set; }
         public decimal DeliveryCost { get; set; } = 0;
         public string? PromoCode { get; set; }
         public decimal DiscountSum { get; set; } = 0;

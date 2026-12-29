@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 
 export const triggerToast = (message, options = {}) => {
   window.dispatchEvent(new CustomEvent("showToast", {
@@ -30,13 +31,10 @@ export default function ToastNotification() {
   if (!toast) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[9999] font-mono animate-fade-in sm:max-w-sm sm:w-full">
-      <div className="bg-[#0b0b0b] border border-zinc-700 text-white p-4 shadow-2xl flex items-center justify-between gap-4">
-        <div className="space-y-1">
-          <span className="text-[9px] text-zinc-500 uppercase tracking-widest block font-bold">
-            HUD_ALERT // SYSTEM_NOTIFICATION
-          </span>
-          <p className="text-xs uppercase tracking-wider text-zinc-200">
+    <div className="fixed top-4 left-4 right-4 sm:top-auto sm:left-auto sm:bottom-6 sm:right-6 z-[9999] animate-fade-in sm:max-w-sm sm:w-full">
+      <div className="bg-white border border-stone-200 text-stone-900 p-4 flex items-center justify-between gap-4 rounded-xl">
+        <div className="space-y-1">
+          <p className="text-xs text-stone-800">
             {toast.message}
           </p>
         </div>
@@ -46,16 +44,16 @@ export default function ToastNotification() {
             <Link
               to={toast.linkUrl}
               onClick={() => setToast(null)}
-              className="bg-white text-black text-[10px] font-black uppercase px-3 py-1.5 hover:bg-zinc-300 transition-colors"
+              className="bg-stone-900 text-white text-xs font-bold px-3 py-1.5 hover:bg-stone-300 transition-colors rounded-xl"
             >
               {toast.linkText || "VIEW"}
             </Link>
           )}
           <button
             onClick={() => setToast(null)}
-            className="text-zinc-600 hover:text-white text-xs uppercase"
+            className="text-stone-400 hover:text-stone-900 text-xs "
           >
-            ✕
+            <XMarkIcon className="w-4 h-4" />
           </button>
         </div>
       </div>

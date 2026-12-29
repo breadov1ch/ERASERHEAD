@@ -42,11 +42,10 @@ namespace lynchism.Services
 
         public string GenerateResetCode()
         {
-            var rnd = new Random();
-            return rnd.Next(100000, 999999).ToString();
+            return RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         }
 
-        public async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlBody)
+        public virtual async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlBody)
         {
             LastError = null;
             Console.WriteLine($"\n==================================================");

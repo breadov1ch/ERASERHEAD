@@ -101,6 +101,13 @@ namespace lynchism.Controllers
         };
 
         /// <summary>
+        /// Країни та тарифи міжнародної доставки (грн за замовлення).
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("international")]
+        public IActionResult GetInternationalRates() => Ok(InternationalShipping.Destinations);
+
+        /// <summary>
         /// Поиск отделений и поштоматов (Meest, Ukrposhta).
         /// GET /api/delivery/branches?provider=meest&type=Warehouse&city=Дніпро&search=
         /// </summary>

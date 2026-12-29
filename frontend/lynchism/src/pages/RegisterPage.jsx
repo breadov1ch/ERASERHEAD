@@ -7,6 +7,7 @@ import { mergeGuestCartWithServer } from '../cartManager';
 import VerificationCodeInput from '../components/VerificationCodeInput';
 import { triggerToast } from '../components/ToastNotification';
 import GoogleAuthButton from '../components/GoogleAuthButton';
+import { CheckIcon } from '@heroicons/react/24/outline';
 
 export default function RegisterPage() {
   const [step, setStep] = useState(1); // 1 = Registration form, 2 = Code verification, 3 = Success
@@ -222,45 +223,45 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className='min-h-screen flex justify-center bg-[#131313] flex'>
+    <div className='min-h-screen flex justify-center bg-stone-50 flex'>
       {/* ЛЕВАЯ ЧАСТЬ: Идентичная странице логина */}
       <div className='hidden lg:flex w-full items-start justify-center flex-col px-[5%]'>
-        <h1 className="font-display text-[7vw] xl:text-[115px] font-black uppercase text-white 
-               tracking-[-0.06em] leading-[0.75] ml-[-0.05em]">
+        <h1 className="font-display text-[5vw] xl:text-[80px] font-bold text-stone-900 
+               leading-none">
           ERASERHEAD
         </h1>
-        <p className='max-w-[900px] font-mono text-[11px] text-zinc-500 uppercase tracking-[0.15em] leading-relaxed mt-3'>
-          ARCHIVE // INDUSTRIAL APPAREL LAB. <br />
+        <p className='max-w-[900px] text-[13px] text-stone-500 leading-relaxed mt-3'>
+          
           DESIGNED & CRAFTED IN DNIPRO, UKRAINE.
         </p>
       </div>
 
       {/* ПРАВАЯ ЧАСТЬ: Идентичный черный брутальный блок */}
-      <div className='bg-black w-full lg:w-1/2 lg:max-w-[550px] lg:mr-[5%] flex flex-col items-start justify-center p-8 sm:p-14 xl:p-20 border border-zinc-800 shadow-2xl'>
+      <div className='bg-white w-full lg:w-1/2 lg:max-w-[550px] lg:mr-[5%] flex flex-col items-start justify-center p-8 sm:p-14 xl:p-20 border border-stone-200 rounded-xl '>
         
         {/* ШАГ 1: Форма регистрации */}
         {step === 1 && (
           <div className="w-full">
-            <h1 className='text-white text-2xl font-black uppercase tracking-[0.05em]'>
+            <h1 className='text-stone-900 text-2xl font-bold '>
               {loc('Реєстрація', 'Registration', 'Регистрация')}
             </h1>
-            <p className='text-zinc-500 uppercase tracking-[0.2em] text-[10px] font-mono mt-1'>
+            <p className='text-stone-500 text-xs mt-1'>
               {loc('Створення акаунта покупця', 'Create Customer Account', 'Создание аккаунта покупателя')}
             </p>
 
             <form className='flex flex-col mt-8 w-full' onSubmit={handleRequestCode}>
-              <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block">
+              <label className="font-bold text-stone-500 text-xs block">
                 {loc("Ім'я (необов'язково)", 'Name (optional)', 'Имя (необязательно)')}
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+                className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
                 placeholder={loc("Ваше ім'я або нікнейм", "Your name or alias", "Ваше имя или никнейм")}
               />
 
-              <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block mt-6">
+              <label className="font-bold text-stone-500 text-xs block mt-6">
                 {loc('Електронна пошта', 'Email Address', 'Электронная почта')} *
               </label>
               <input
@@ -268,11 +269,11 @@ export default function RegisterPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+                className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
                 placeholder="user@eraserhead.com"
               />
 
-              <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block mt-6">
+              <label className="font-bold text-stone-500 text-xs block mt-6">
                 {loc('Пароль (від 6 символів)', 'Password (min 6 chars)', 'Пароль (от 6 символов)')} *
               </label>
               <input
@@ -281,11 +282,11 @@ export default function RegisterPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+                className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
                 placeholder="•••••••••••"
               />
 
-              <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block mt-6">
+              <label className="font-bold text-stone-500 text-xs block mt-6">
                 {loc('Підтвердження пароля', 'Confirm Password', 'Подтверждение пароля')} *
               </label>
               <input
@@ -294,12 +295,12 @@ export default function RegisterPage() {
                 minLength={6}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+                className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
                 placeholder="•••••••••••"
               />
 
               {error && (
-                <span className="text-red-400 text-xs mt-3 block font-mono border border-red-900/60 bg-red-950/30 p-2">
+                <span className="text-red-700 text-xs mt-3 block border border-red-300 bg-red-50 p-2 rounded-xl">
                   {error}
                 </span>
               )}
@@ -307,7 +308,7 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-white text-black py-4 uppercase font-black tracking-[0.3em] text-xs hover:bg-zinc-200 transition-colors mt-8 flex items-center justify-center cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                className="w-full bg-stone-900 text-white py-4 font-bold text-xs hover:bg-stone-700 transition-colors mt-8 flex items-center justify-center cursor-pointer active:scale-[0.99] disabled:opacity-50 rounded-xl"
               >
                 {loading ? (
                   <img src={loadingGif1} className="w-5 h-5" alt="Loading..." />
@@ -318,8 +319,8 @@ export default function RegisterPage() {
 
               {/* Разделитель ИЛИ */}
               <div className="relative flex items-center justify-center my-6">
-                <div className="border-t border-zinc-800 w-full"></div>
-                <span className="bg-black px-3 text-[10px] font-mono uppercase tracking-[0.25em] text-zinc-500">
+                <div className="border-t border-stone-200 w-full"></div>
+                <span className="bg-white px-3 text-xs text-stone-500 rounded-xl">
                   {loc('АБО', 'OR', 'ИЛИ')}
                 </span>
               </div>
@@ -330,13 +331,13 @@ export default function RegisterPage() {
                 onError={(msg) => setError(msg)} 
               />
 
-              <div className="flex justify-between items-center pt-6 mt-2 border-t border-zinc-900">
-                <span className="text-zinc-500 text-[10px] font-mono uppercase tracking-widest">
+              <div className="flex justify-between items-center pt-6 mt-2 border-t border-stone-200">
+                <span className="text-stone-500 text-xs ">
                   {loc("Вже маєте акаунт?", "Already have an account?", "Уже есть аккаунт?")}
                 </span>
                 <span
                   onClick={() => navigate('/login')}
-                  className="text-white hover:text-zinc-300 text-[10px] uppercase tracking-widest font-bold border-b border-white pb-0.5 cursor-pointer transition-colors"
+                  className="text-stone-900 hover:text-stone-700 text-xs font-bold border-b border-stone-900 pb-0.5 cursor-pointer transition-colors"
                 >
                   {t("auth_signin_btn") || loc("Увійти", "Sign In", "Войти")}
                 </span>
@@ -348,28 +349,28 @@ export default function RegisterPage() {
         {/* ШАГ 2: Подтверждение кода безопасности */}
         {step === 2 && (
           <div className="w-full">
-            <h1 className='text-white text-2xl font-black uppercase tracking-[0.05em]'>
+            <h1 className='text-stone-900 text-2xl font-bold '>
               {loc('Підтвердження коду', 'Security Verification', 'Подтверждение кода')}
             </h1>
-            <p className='text-zinc-500 uppercase tracking-[0.2em] text-[10px] font-mono mt-1'>
+            <p className='text-stone-500 text-xs mt-1'>
               {loc('Введіть 6-значний код безпеки', 'Enter 6-digit security code', 'Введите 6-значный код безопасности')}
             </p>
 
-            <div className="mt-6 w-full flex items-center justify-between p-3 bg-[#111111] border border-zinc-800 text-xs">
-              <span className="text-zinc-300 font-mono text-xs truncate max-w-[240px]">
-                ✉ {email}
+            <div className="mt-6 w-full flex items-center justify-between p-3 bg-stone-100 border border-stone-200 text-xs rounded-xl">
+              <span className="text-stone-700 text-xs truncate max-w-[240px]">
+                {email}
               </span>
               <button
                 type="button"
                 onClick={() => { setStep(1); setError(''); }}
-                className="text-[10px] text-zinc-500 hover:text-white uppercase tracking-wider underline cursor-pointer font-mono"
+                className="text-xs text-stone-500 hover:text-stone-900 underline cursor-pointer "
               >
                 {loc('Змінити', 'Change', 'Изменить')}
               </button>
             </div>
 
             {error && (
-              <span className="text-red-400 text-xs mt-3 block font-mono border border-red-900/60 bg-red-950/30 p-2">
+              <span className="text-red-700 text-xs mt-3 block border border-red-300 bg-red-50 p-2 rounded-xl">
                 {error}
               </span>
             )}
@@ -385,7 +386,7 @@ export default function RegisterPage() {
               />
             </div>
 
-            <p className="text-[10px] text-zinc-500 text-center tracking-wider uppercase -mt-2 mb-4">
+            <p className="text-xs text-stone-500 text-center -mt-2 mb-4">
               {loc('ⓘ Якщо лист не з\'явився у Вхідних, перевірте папку «Спам»', 'ⓘ If not in Inbox, check your "Spam" folder', 'ⓘ Если не появилось во Входящих, проверьте папку «Спам»')}
             </p>
 
@@ -393,7 +394,7 @@ export default function RegisterPage() {
               type="button"
               disabled={code.length < 6 || loading}
               onClick={() => handleVerifyCode(code)}
-              className="w-full bg-white text-black py-4 uppercase font-black tracking-[0.3em] text-xs hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center active:scale-[0.99]"
+              className="w-full bg-stone-900 text-white py-4 font-bold text-xs hover:bg-stone-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center active:scale-[0.99] rounded-xl"
             >
               {loading ? (
                 <img src={loadingGif1} className="w-5 h-5" alt="Loading..." />
@@ -402,18 +403,18 @@ export default function RegisterPage() {
               )}
             </button>
 
-            <div className="pt-4 text-center text-xs font-mono w-full">
+            <div className="pt-4 text-center text-xs w-full">
               {canResend ? (
                 <button
                   type="button"
                   onClick={handleResend}
                   disabled={loading}
-                  className="text-zinc-400 hover:text-white uppercase tracking-wider text-[10px] underline underline-offset-4 cursor-pointer transition-colors"
+                  className="text-stone-600 hover:text-stone-900 text-xs underline underline-offset-4 cursor-pointer transition-colors"
                 >
                   ↻ {loc("Надіслати код повторно", "Resend code", "Отправить код повторно")}
                 </button>
               ) : (
-                <span className="text-zinc-600 uppercase tracking-widest text-[10px]">
+                <span className="text-stone-400 text-xs">
                   {loc("Повторна відправка:", "Resend available in:", "Повторная отправка:")} 00:{countdown < 10 ? `0${countdown}` : countdown}
                 </span>
               )}
@@ -424,16 +425,16 @@ export default function RegisterPage() {
         {/* ШАГ 3: Успешное завершение */}
         {step === 3 && (
           <div className="w-full text-center space-y-4 py-8">
-            <div className="w-14 h-14 border border-emerald-500 mx-auto flex items-center justify-center text-2xl font-black text-emerald-400 bg-emerald-950/30">
-              ✓
+            <div className="w-14 h-14 border border-emerald-300 mx-auto flex items-center justify-center text-2xl font-bold text-emerald-700 bg-emerald-50">
+              <CheckIcon className="w-7 h-7" />
             </div>
-            <h1 className='text-white text-2xl font-black uppercase tracking-[0.05em]'>
+            <h1 className='text-stone-900 text-2xl font-bold '>
               {loc('Реєстрація успішна', 'Registration Successful', 'Регистрация успешна')}
             </h1>
-            <p className='text-zinc-500 uppercase tracking-[0.2em] text-[10px] font-mono'>
+            <p className='text-stone-500 text-xs '>
               {loc('Ласкаво просимо до ERASERHEAD', 'Welcome to ERASERHEAD', 'Добро пожаловать в ERASERHEAD')}
             </p>
-            <p className="text-xs text-zinc-500 font-mono pt-2">
+            <p className="text-xs text-stone-500 pt-2">
               {loc('Перенаправлення...', 'Redirecting...', 'Перенаправление...')}
             </p>
           </div>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -82,6 +83,19 @@ namespace lynchism.Services
 
     public class NovaPoshtaService
     {
+        // Отправитель, города и отделения почти не меняются — не спрашиваем их у Новой Почты каждый раз
+        private static readonly TimeSpan CacheTtl = TimeSpan.FromHours(6);
+        private static readonly ConcurrentDictionary<string, (object Value, DateTime Expires)> Cache = new();
+
+        private static async Task<T?> CachedAsync<T>(string key, Func<Task<T?>> load)
+        {
+            if (Cache.TryGetValue(key, out var hit) && hit.Expires > DateTime.UtcNow) return (T)hit.Value;
+            var value = await load();
+            // Неудачные ответы не запоминаем, чтобы следующая попытка повторила запрос
+            if (value != null) Cache[key] = (value, DateTime.UtcNow.Add(CacheTtl));
+            return value;
+        }
+
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
         private readonly MyDbContext _context;
@@ -89,6 +103,7 @@ namespace lynchism.Services
         public NovaPoshtaService(HttpClient httpClient, IConfiguration configuration, MyDbContext context)
         {
             _httpClient = httpClient;
+            _httpClient.Timeout = TimeSpan.FromSeconds(20);
             _configuration = configuration;
             _context = context;
         }
@@ -121,6 +136,16 @@ namespace lynchism.Services
                 {
                     Success = false,
                     Message = $"Замовлення #{request.OrderId} не знайдено."
+                };
+            }
+
+            // Внутрішня накладна Нової Пошти не годиться для міжнародних відправлень
+            if (!InternationalShipping.IsDomestic(order.Country))
+            {
+                return new CreateWaybillResultDto
+                {
+                    Success = false,
+                    Message = $"Замовлення #{order.Id} їде за кордон ({order.Country}): оформіть відправлення вручну та внесіть трек-номер."
                 };
             }
 
@@ -191,8 +216,22 @@ namespace lynchism.Services
 
             try
             {
-                // 1. Получаем данные Отправителя по API-ключу
-                var senderInfo = await GetSenderInfoAsync(activeApiKey);
+                // Отправитель, адрес получателя и сам получатель не зависят друг от друга —
+                // запрашиваем их одновременно
+                var senderTask = GetSenderInfoAsync(activeApiKey);
+                var senderPlaceTask = ResolveSenderPlaceAsync(activeApiKey);
+                var recipientCityTask = ResolveCityRefAsync(activeApiKey, recipientCityName);
+                var recipientTask = CreateOrGetRecipientAsync(activeApiKey, phone, firstName, lastName);
+
+                // Отделение получателя ищется внутри его города, поэтому ждёт только город
+                var recipientCityFound = await recipientCityTask;
+                var recipientWarehouseTask = recipientCityFound == null
+                    ? Task.FromResult<string?>(null)
+                    : ResolveWarehouseRefAsync(activeApiKey, recipientCityFound, recipientBranchStr);
+
+                await Task.WhenAll(senderTask, senderPlaceTask, recipientTask, recipientWarehouseTask);
+
+                var senderInfo = senderTask.Result;
                 if (senderInfo == null)
                 {
                     return new CreateWaybillResultDto
@@ -202,19 +241,11 @@ namespace lynchism.Services
                     };
                 }
 
-                // 2. Определяем CityRef отправителя и получателя
-                string senderCityRef = await ResolveCityRefAsync(activeApiKey, SenderCity) ?? "db5c88f0-391c-11dd-90d9-001a92567626";
-                string recipientCityRef = await ResolveCityRefAsync(activeApiKey, recipientCityName) ?? senderCityRef;
+                var (senderCityRef, senderWarehouseRef) = senderPlaceTask.Result;
+                string recipientCityRef = recipientCityFound ?? senderCityRef;
+                string recipientWarehouseRef = recipientWarehouseTask.Result ?? senderWarehouseRef;
 
-                // 3. Определяем WarehouseRef отделения отправителя и получателя
-                string senderWarehouseRef = await ResolveWarehouseRefAsync(activeApiKey, senderCityRef, SenderAddress) 
-                    ?? "1ec09d88-e1c2-11e3-8c4a-0050568002cf";
-
-                string recipientWarehouseRef = await ResolveWarehouseRefAsync(activeApiKey, recipientCityRef, recipientBranchStr)
-                    ?? senderWarehouseRef;
-
-                // 4. Создаем или получаем получателя (PrivatePerson) в Новой Почте
-                var recipientInfo = await CreateOrGetRecipientAsync(activeApiKey, phone, firstName, lastName);
+                var recipientInfo = recipientTask.Result;
                 if (recipientInfo == null)
                 {
                     return new CreateWaybillResultDto
@@ -354,7 +385,18 @@ namespace lynchism.Services
         /// <summary>
         /// Получение отправителя (Sender) и контактного лица по API-ключу
         /// </summary>
-        private async Task<(string SenderRef, string ContactSenderRef, string SenderPhone)?> GetSenderInfoAsync(string apiKey)
+        private Task<(string SenderRef, string ContactSenderRef, string SenderPhone)?> GetSenderInfoAsync(string apiKey) =>
+            CachedAsync($"sender|{apiKey}", () => LoadSenderInfoAsync(apiKey));
+
+        private async Task<(string CityRef, string WarehouseRef)> ResolveSenderPlaceAsync(string apiKey)
+        {
+            string cityRef = await ResolveCityRefAsync(apiKey, SenderCity) ?? "db5c88f0-391c-11dd-90d9-001a92567626";
+            string warehouseRef = await ResolveWarehouseRefAsync(apiKey, cityRef, SenderAddress)
+                ?? "1ec09d88-e1c2-11e3-8c4a-0050568002cf";
+            return (cityRef, warehouseRef);
+        }
+
+        private async Task<(string SenderRef, string ContactSenderRef, string SenderPhone)?> LoadSenderInfoAsync(string apiKey)
         {
             try
             {
@@ -412,7 +454,10 @@ namespace lynchism.Services
         /// <summary>
         /// Поиск CityRef по названию города
         /// </summary>
-        private async Task<string?> ResolveCityRefAsync(string apiKey, string cityName)
+        private Task<string?> ResolveCityRefAsync(string apiKey, string cityName) =>
+            CachedAsync($"city|{apiKey}|{cityName.Trim().ToLowerInvariant()}", () => LoadCityRefAsync(apiKey, cityName));
+
+        private async Task<string?> LoadCityRefAsync(string apiKey, string cityName)
         {
             try
             {
@@ -442,7 +487,11 @@ namespace lynchism.Services
         /// <summary>
         /// Поиск WarehouseRef по городу и описанию/номеру отделения
         /// </summary>
-        private async Task<string?> ResolveWarehouseRefAsync(string apiKey, string cityRef, string branchDescription)
+        private Task<string?> ResolveWarehouseRefAsync(string apiKey, string cityRef, string branchDescription) =>
+            CachedAsync($"warehouse|{apiKey}|{cityRef}|{branchDescription.Trim().ToLowerInvariant()}",
+                () => LoadWarehouseRefAsync(apiKey, cityRef, branchDescription));
+
+        private async Task<string?> LoadWarehouseRefAsync(string apiKey, string cityRef, string branchDescription)
         {
             try
             {
@@ -469,6 +518,14 @@ namespace lynchism.Services
                     var root = doc.RootElement;
                     if (root.TryGetProperty("data", out var data) && data.GetArrayLength() > 0)
                     {
+                        // Поиск по «5» находит и №15, и №50 — берём отделение с точным номером
+                        foreach (var item in data.EnumerateArray())
+                        {
+                            if (item.TryGetProperty("Number", out var number) && number.GetString() == searchNum)
+                            {
+                                return item.GetProperty("Ref").GetString();
+                            }
+                        }
                         return data[0].GetProperty("Ref").GetString();
                     }
                 }
@@ -696,7 +753,7 @@ namespace lynchism.Services
             {
                 "1" => 1,
                 "4" or "41" => 2,
-                "5" or "6" => 2,
+                "5" or "6" or "101" => 2,
                 "7" or "8" => 3,
                 "9" or "10" or "11" => 4,
                 _ => 1

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 
 namespace lynchism.DTO
 {
@@ -7,6 +8,7 @@ namespace lynchism.DTO
         public int ProductId { get; set; }
         public string Size { get; set; } = null!;
         public string? Color { get; set; } = string.Empty;
+        [Range(1, 99)]
         public int Quantity { get; set; }
     }
 

@@ -3,6 +3,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useTranslation } from '../i18n';
 import { startWayForPayPayment } from '../wayforpay';
 import { API_URL } from '../config';
+import { isNpNumber } from '../components/CarrierLogo';
 
 export default function ConfirmationPage(){
   const { id } = useParams();
@@ -28,64 +29,58 @@ export default function ConfirmationPage(){
     searchParams.get("transactionStatus") === "Approved";
   const wasApproved = isApprovedFromUrl || Boolean(location.state?.paid);
 
-  const [orderStatus, setOrderStatus] = useState(
-    wasApproved 
-      ? (location.state?.isPrepaid ? "Prepaid_Deposit" : "Paid") 
-      : "Pending"
-  );
+  const [orderStatus, setOrderStatus] = useState("Pending");
+  // Адресу можно подделать, поэтому оплату подтверждает только статус с сервера
+  const [verifying, setVerifying] = useState(wasApproved);
   const [paymentMethod, setPaymentMethod] = useState(location.state?.paymentMethod || "WayForPay");
   const [orderData, setOrderData] = useState(null);
   const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
+    let timer;
 
-    const syncStatus = async () => {
-      if (wasApproved) {
-        try {
-          await fetch(`${API_URL}/Payment/mark-paid/${id}`, { method: "POST" });
-        } catch (e) {
-          console.error("mark-paid error:", e);
-        }
-      }
-
+    const syncStatus = async (attempt) => {
+      let status = null;
+      let trackingNumber = null;
       try {
         const res = await fetch(`${API_URL}/Order/getOrderStatus/${id}`);
         if (res.ok) {
           const data = await res.json();
+          if (cancelled) return;
+          status = data.status;
+          trackingNumber = data.trackingNumber;
           setOrderData(data);
-          if (data?.paymentMethod) setPaymentMethod(data.paymentMethod);
-
-          const isCodMethod = 
-            data?.paymentMethod === "Cash on Delivery" || 
-            data?.paymentMethod === "COD" || 
-            data?.paymentMethod === "PreOrder_Deposit" ||
-            location.state?.isPrepaid;
-
-          if (wasApproved) {
-            setOrderStatus(isCodMethod ? "Prepaid_Deposit" : "Paid");
-          } else if (data?.status === "Paid" || data?.status === "Prepaid_Deposit") {
-            setOrderStatus(data.status);
-          } else if (data?.status) {
-            setOrderStatus(data.status);
-          }
+          setOrderStatus(status);
+          if (data.paymentMethod) setPaymentMethod(data.paymentMethod);
         }
       } catch (err) {
         console.error("Fetch status error:", err);
-        if (wasApproved) {
-          setOrderStatus(location.state?.isPrepaid ? "Prepaid_Deposit" : "Paid");
-        }
+      }
+      if (cancelled) return;
+
+      // Подтверждение от WayForPay может прийти чуть позже редиректа
+      const unpaid = !status || ["Draft", "Pending", "Awaiting_Payment"].includes(status);
+      // ТТН формируется уже после оплаты, в фоне — дожидаемся и его
+      const waitingTtn = ["Paid", "Prepaid_Deposit"].includes(status) && !trackingNumber;
+      if (!(wasApproved && unpaid && attempt < 5)) setVerifying(false);
+      if ((wasApproved && unpaid && attempt < 5) || (waitingTtn && attempt < 15)) {
+        timer = setTimeout(() => syncStatus(attempt + 1), 2000);
       }
     };
 
-    syncStatus();
-  }, [id, wasApproved, location.state?.isPrepaid]);
+    syncStatus(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [id, wasApproved]);
 
   const isCod = paymentMethod === "Cash on Delivery" || paymentMethod === "COD" || paymentMethod === "PreOrder_Deposit";
-  const isPaid = orderStatus === "Paid" || orderData?.status === "Paid";
-  const isPrepaid = orderStatus === "Prepaid_Deposit" || orderData?.status === "Prepaid_Deposit" || (location.state?.isPrepaid && wasApproved);
-  const isPending = !isPaid && !isPrepaid;
-
+  const isPaid = ["Paid", "Shipped", "Completed"].includes(orderStatus);
+  const isPrepaid = orderStatus === "Prepaid_Deposit";
+  const isPending = !isPaid && !isPrepaid && !verifying;
   const hasPreOrder = Boolean(orderData?.hasPreOrder);
   const requiredDeposit = orderData?.requiredDeposit || (hasPreOrder ? Math.round((orderData?.preOrderSum || 0) * 0.5) : 150);
   const dueOnDelivery = orderData?.dueOnDelivery ?? 0;
@@ -94,21 +89,6 @@ export default function ConfirmationPage(){
     setPaying(true);
     startWayForPayPayment({
       orderId: id,
-      onApproved: async () => {
-        try {
-          await fetch(`${API_URL}/Payment/mark-paid/${id}`, { method: "POST" });
-        } catch (e) {}
-        window.location.href = `/confirmation/${id}?paid=1&status=Approved`;
-      },
-      onDeclined: () => {
-        setPaying(false);
-      },
-      onPending: async () => {
-        try {
-          await fetch(`${API_URL}/Payment/mark-paid/${id}`, { method: "POST" });
-        } catch (e) {}
-        window.location.href = `/confirmation/${id}?paid=1&status=Approved`;
-      },
       onError: (err) => {
         alert(err.message || "Помилка при запуску оплати");
         setPaying(false);
@@ -119,9 +99,9 @@ export default function ConfirmationPage(){
   const SuccessIcon = () => {
     return (
       <div className="relative flex items-center justify-center w-32 h-32">
-        <div className="absolute w-40 h-40 border border-zinc-800 rotate-[30deg]"></div>
-        <div className="absolute w-40 h-40 border border-zinc-700 rotate-[15deg]"></div>
-        <div className={`absolute w-40 h-40 border ${isPaid || isPrepaid ? 'border-emerald-500 bg-emerald-950/20' : 'border-zinc-500 bg-[#0d0d0d]'} flex items-center justify-center`}>
+        <div className="absolute w-40 h-40 border border-stone-200 rotate-[30deg]"></div>
+        <div className="absolute w-40 h-40 border border-stone-200 rotate-[15deg]"></div>
+        <div className={`absolute w-40 h-40 border ${isPaid || isPrepaid ? 'border-emerald-300 bg-emerald-50' : 'border-stone-400 bg-stone-100'} flex items-center justify-center`}>
           <svg 
             width="34" 
             height="34" 
@@ -140,44 +120,50 @@ export default function ConfirmationPage(){
   };
 
   return (
-    <div className='w-full flex justify-center bg-[#131313] min-h-screen font-mono py-12'>
+    <div className='w-full flex justify-center bg-stone-50 min-h-screen py-12'>
       <div className='flex flex-col items-center justify-center w-full max-w-2xl px-6'>
         
         <SuccessIcon />
 
-        <p className='mt-14 font-black tracking-[0.2em] text-white text-3xl uppercase text-center'>
-          {lang === 'ua' ? 'ЗАМОВЛЕННЯ' : lang === 'ru' ? 'ЗАКАЗ' : 'ORDER'}{' '}
-          <span className='text-zinc-500'>#{id?.padStart(6, '0')}</span>{' '}
-          {lang === 'ua' ? 'ПРИЙНЯТО' : lang === 'ru' ? 'ПРИНЯТ' : 'ACCEPTED'}
+        <p className='mt-14 font-bold text-stone-900 text-3xl text-center'>
+          {lang === 'ua' ? 'Замовлення' : lang === 'ru' ? 'Заказ' : 'ORDER'}{' '}
+          <span className='text-stone-500'>#{id?.padStart(6, '0')}</span>{' '}
+          {lang === 'ua' ? 'Прийнято' : lang === 'ru' ? 'Принят' : 'ACCEPTED'}
         </p>
+
+        {verifying && (
+          <p className="mt-4 text-xs text-amber-700 animate-pulse">
+            {loc('Перевіряємо оплату…', 'Verifying payment…', 'Проверяем оплату…')}
+          </p>
+        )}
 
         {/* Статус оплаты */}
         <div className="mt-4">
           {isPaid ? (
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-950/60 border border-emerald-500 text-emerald-300 text-xs font-bold uppercase tracking-widest">
-              <span>●</span> {loc('ПОВНІСТЮ ОПЛАЧЕНО // WAYFORPAY APPROVED', 'FULLY PAID // WAYFORPAY APPROVED', 'ПОЛНОСТЬЮ ОПЛАЧЕНО // WAYFORPAY APPROVED')}
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-bold rounded-xl ">
+              <span>●</span> {loc('Повністю оплачено · WayForPay approved', 'Fully paid · WayForPay approved', 'Полностью оплачено · WayForPay approved')}
             </span>
           ) : isPrepaid ? (
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-950/60 border border-emerald-500 text-emerald-300 text-xs font-bold uppercase tracking-widest">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-bold rounded-xl ">
               <span>●</span> {hasPreOrder 
-                ? loc('ПЕРЕДОПЛАТА 50% СПЛАЧЕНА // ПЕРЕДЗАМОВЛЕННЯ', '50% DEPOSIT PAID // PRE-ORDER', 'ПРЕДОПЛАТА 50% ОПЛАЧЕНА // ПРЕДЗАКАЗ')
-                : loc('ПЕРЕДОПЛАТА 150 ₴ СПЛАЧЕНА // ОПЛАТА ПРИ ОТРИМАННІ', '150 ₴ DEPOSIT PAID // CASH ON DELIVERY', 'ПРЕДОПЛАТА 150 ₴ ОПЛАЧЕНА // ОПЛАТА ПРИ ПОЛУЧЕНИИ')}
+                ? loc('Передоплата 50% сплачена · передзамовлення', '50% Deposit paid · pre-order', 'Предоплата 50% оплачена · предзаказ')
+                : loc('Передоплата 150 ₴ сплачена · оплата при отриманні', '150 ₴ Deposit paid · cash on delivery', 'Предоплата 150 ₴ оплачена · оплата при получении')}
             </span>
           ) : isCod ? (
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-bold uppercase tracking-widest">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold rounded-xl ">
               <span>○</span> {hasPreOrder 
-                ? loc(`ОЧІКУЄТЬСЯ ПЕРЕДОПЛАТА 50% (${requiredDeposit} ₴)`, `AWAITING 50% DEPOSIT (${requiredDeposit} ₴)`, `ОЖИДАЕТСЯ ПРЕДОПЛАТА 50% (${requiredDeposit} ₴)`)
-                : loc('ОЧІКУЄТЬСЯ ПЕРЕДОПЛАТА 150 ₴ ЗА ОДЯГ', 'AWAITING 150 ₴ GARMENT DEPOSIT', 'ОЖИДАЕТСЯ ПРЕДОПЛАТА 150 ₴ ЗА ОДЕЖДУ')}
+                ? loc(`Очікується передоплата 50% (${requiredDeposit} ₴)`, `Awaiting 50% deposit (${requiredDeposit} ₴)`, `Ожидается предоплата 50% (${requiredDeposit} ₴)`)
+                : loc('Очікується передоплата 150 ₴ за одяг', 'Awaiting 150 ₴ garment deposit', 'Ожидается предоплата 150 ₴ за одежду')}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-bold uppercase tracking-widest">
-              <span>○</span> {loc('ОЧІКУЄТЬСЯ ОПЛАТА // AWAITING WAYFORPAY', 'AWAITING PAYMENT // WAYFORPAY', 'ОЖИДАЕТСЯ ОПЛАТА // AWAITING WAYFORPAY')}
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold rounded-xl ">
+              <span>○</span> {loc('Очікується оплата · awaiting WayForPay', 'Awaiting payment · WayForPay', 'Ожидается оплата · awaiting WayForPay')}
             </span>
           )}
         </div>
 
         <div className='mt-4 w-full max-w-md text-center'>
-          <p className='text-zinc-400 text-xs uppercase tracking-widest leading-relaxed'>
+          <p className='text-stone-600 text-xs leading-relaxed'>
             {isPaid
               ? loc(
                   'Оплату успішно підтверджено. Замовлення передано на збірку та відправку.',
@@ -217,8 +203,8 @@ export default function ConfirmationPage(){
 
           {/* Кнопка повторной быстрой оплаты WayForPay если заказ еще не оплачен */}
           {isPending && (
-            <div className="mt-6 p-4 bg-[#181818] border border-zinc-700 space-y-3 shadow-lg">
-              <span className="text-[11px] text-zinc-300 block font-bold uppercase tracking-wider">
+            <div className="mt-6 p-4 bg-white border border-stone-200 space-y-3 shadow-lg rounded-xl">
+              <span className="text-[13px] text-stone-700 block font-bold ">
                 {isCod 
                   ? (hasPreOrder ? loc(`Внесіть передоплату 50% (${requiredDeposit} ₴) за одяг:`, `Deposit 50% (${requiredDeposit} ₴) for garment:`, `Внесите предоплату 50% (${requiredDeposit} ₴) за одежду:`) : loc('Внесіть передоплату 150 ₴ за одяг:', 'Deposit 150 ₴ for garment:', 'Внесите предоплату 150 ₴ за одежду:'))
                   : loc('Бажаєте завершити оплату зараз?', 'Complete payment now?', 'Желаете завершить оплату сейчас?')}
@@ -227,27 +213,24 @@ export default function ConfirmationPage(){
                 type="button"
                 disabled={paying}
                 onClick={handlePayWayForPay}
-                className="w-full py-3.5 bg-white text-black text-xs font-black uppercase tracking-widest hover:bg-zinc-200 transition-colors cursor-pointer"
+                className="w-full py-3.5 bg-stone-900 text-white text-xs font-bold hover:bg-stone-700 transition-colors cursor-pointer rounded-xl"
               >
                 {paying 
-                  ? loc('ЗАПУСК WAYFORPAY...', 'LAUNCHING WAYFORPAY...', 'ЗАПУСК WAYFORPAY...') 
+                  ? loc('Запуск WayForPay...', 'Launching WayForPay...', 'Запуск WayForPay...') 
                   : isCod 
-                  ? loc(`СПЛАТИТИ ПЕРЕДОПЛАТУ ${requiredDeposit} ₴ (WAYFORPAY)`, `PAY ${requiredDeposit} ₴ DEPOSIT (WAYFORPAY)`, `ОПЛАТИТЬ ПРЕДОПЛАТУ ${requiredDeposit} ₴ (WAYFORPAY)`) 
-                  : loc('ОПЛАТИТИ ЧЕРЕЗ WAYFORPAY', 'PAY VIA WAYFORPAY', 'ОПЛАТИТЬ ЧЕРЕЗ WAYFORPAY')}
+                  ? loc(`Сплатити передоплату ${requiredDeposit} ₴ (WayForPay)`, `Pay ${requiredDeposit} ₴ deposit (WayForPay)`, `Оплатить предоплату ${requiredDeposit} ₴ (WayForPay)`) 
+                  : loc('Оплатити через WayForPay', 'Pay via WayForPay', 'Оплатить через WayForPay')}
               </button>
             </div>
           )}
 
           {clientCreated && (
-            <div className="mt-6 border border-zinc-700 bg-[#181818] p-5 text-left shadow-lg">
-              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest block mb-1">
-                SYSTEM_ACCESS // ACCOUNT CREATED
-              </span>
-              <p className="text-xs text-zinc-400 uppercase leading-relaxed">
+            <div className="mt-6 border border-stone-200 bg-white p-5 text-left shadow-lg rounded-xl">
+              <p className="text-xs text-stone-600 leading-relaxed">
                 {lang === 'ua' ? 'Для вас створено акаунт покупця: ' : lang === 'ru' ? 'Для вас создан аккаунт покупателя: ' : 'Customer account created: '}
-                <strong className="text-white">{clientEmail}</strong>.
+                <strong className="text-stone-900">{clientEmail}</strong>.
               </p>
-              <p className="text-[11px] text-zinc-500 uppercase mt-2">
+              <p className="text-[13px] text-stone-500 mt-2">
                 {lang === 'ua' 
                   ? 'Згенерований пароль для входу надіслано на вашу пошту. Ви можете використовувати його для перегляду статусу замовлення.'
                   : lang === 'ru'
@@ -259,25 +242,25 @@ export default function ConfirmationPage(){
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-4 mt-7">
-          {orderData?.trackingNumber ? (
+          {isNpNumber(orderData?.trackingNumber) ? (
             <a 
               href={`https://novaposhta.ua/tracking/${orderData.trackingNumber}`}
               target="_blank"
               rel="noopener noreferrer"
-              className='bg-amber-400 text-black py-4 px-8 hover:bg-amber-300 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.25em] shadow-md inline-flex items-center gap-2'>
-              ⚡ {loc('ВІДСТЕЖИТИ НА НОВІЙ ПОШТІ ↗', 'TRACK ON NOVA POSHTA ↗', 'ОТСЛЕДИТЬ НА НОВОЙ ПОЧТЕ ↗')}
+              className='bg-amber-400 text-[#1c1917] py-4 px-8 hover:bg-amber-300 transition-colors active:scale-95 cursor-pointer font-bold text-[13px] shadow-md inline-flex items-center gap-2'>
+              {loc('Відстежити на Новій Пошті ↗', 'Track on Nova Poshta ↗', 'Отследить на Новой Почте ↗')}
             </a>
           ) : (
             <button 
               onClick={() => navigate("/profile")}
-              className='bg-zinc-800 text-zinc-200 border border-zinc-700 py-4 px-8 hover:bg-zinc-700 hover:text-white transition-colors active:scale-95 cursor-pointer font-mono font-bold text-[11px] uppercase tracking-[0.25em]'>
-              {loc('МОЇ ЗАМОВЛЕННЯ', 'MY ORDERS', 'МОИ ЗАКАЗЫ')}
+              className='bg-stone-100 text-stone-800 border border-stone-200 py-4 px-8 hover:bg-stone-200 hover:text-stone-900 transition-colors active:scale-95 cursor-pointer font-bold text-[13px] rounded-xl '>
+              {loc('Мої замовлення', 'My orders', 'Мои заказы')}
             </button>
           )}
 
           <button 
             onClick={() => navigate("/catalog")}
-            className='bg-white text-black py-4 px-10 hover:bg-zinc-200 transition-colors active:scale-95 cursor-pointer font-mono font-black text-[11px] uppercase tracking-[0.3em]'>
+            className='bg-stone-900 text-white py-4 px-10 hover:bg-stone-700 transition-colors active:scale-95 cursor-pointer font-bold text-[13px] rounded-xl '>
             {t("catalog_title") || "CATALOG"}
           </button>
         </div>

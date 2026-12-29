@@ -65,6 +65,8 @@ namespace lynchism.Services
                 DeliveryType = o.DeliveryType,
                 DeliveryBranch = o.DeliveryBranch,
                 DeliveryCity = o.DeliveryCity,
+                Country = o.Country,
+                ZipCode = o.ZipCode,
                 DeliveryCost = o.DeliveryCost,
                 PromoCode = o.PromoCode,
                 DiscountSum = o.DiscountSum,
@@ -95,6 +97,9 @@ namespace lynchism.Services
         }
         public async Task<Order?> CreateOrderFromCart([FromBody] CreateOrderDto orderDto, int clientId)
         {
+            // За кордон замовлення оформлюється тільки через guest_checkout (там рахується доставка)
+            if (!InternationalShipping.IsDomestic(orderDto.Country)) return null;
+
             using var transaction = await _context.Database.BeginTransactionAsync();
 
             try
@@ -127,17 +132,10 @@ namespace lynchism.Services
                 if (!string.IsNullOrWhiteSpace(orderDto.PromoCode))
                 {
                     var cleanPromo = orderDto.PromoCode.Trim().ToUpperInvariant();
-                    var promo = await _context.PromoCodes.FirstOrDefaultAsync(p => p.Code.ToUpper() == cleanPromo && p.IsActive);
-                    if (promo != null && (!promo.ExpiryDate.HasValue || promo.ExpiryDate.Value >= DateTime.UtcNow))
+                    var promo = await _context.PromoCodes.FirstOrDefaultAsync(p => p.Code.ToUpper() == cleanPromo);
+                    if (promo != null && promo.GetRejectionReason(totalCartSum) == null)
                     {
-                        if (promo.DiscountPercent > 0)
-                        {
-                            discount = Math.Round(totalCartSum * (promo.DiscountPercent / 100m), 0);
-                        }
-                        else if (promo.DiscountAmount > 0)
-                        {
-                            discount = Math.Min(totalCartSum, promo.DiscountAmount);
-                        }
+                        discount = promo.CalculateDiscount(totalCartSum);
                         appliedPromo = promo.Code;
                         promo.UsageCount += 1;
                     }
@@ -255,6 +253,19 @@ namespace lynchism.Services
                 return (null, false, "Cart items cannot be empty", null, null);
             }
 
+            // За кордон: лише відомі напрямки й лише повна онлайн-оплата (накладеного платежу там немає)
+            (InternationalShipping.Destination Destination, InternationalShipping.Option Option)? abroad = null;
+            if (!InternationalShipping.IsDomestic(dto.Country))
+            {
+                abroad = InternationalShipping.Find(dto.Country, dto.Carrier);
+                if (abroad == null)
+                    return (null, false, "Доставка в цю країну обраною поштою поки недоступна.", null, null);
+                if (!string.Equals(dto.PaymentMethod, "WayForPay", StringComparison.OrdinalIgnoreCase))
+                    return (null, false, "Для доставки за кордон доступна лише повна онлайн-оплата.", null, null);
+                if (string.IsNullOrWhiteSpace(dto.ZipCode) || string.IsNullOrWhiteSpace(dto.DeliveryCity) || string.IsNullOrWhiteSpace(dto.StreetAddress))
+                    return (null, false, "Вкажіть місто, поштовий індекс та адресу.", null, null);
+            }
+
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -333,17 +344,12 @@ namespace lynchism.Services
                 if (!string.IsNullOrWhiteSpace(dto.PromoCode))
                 {
                     var cleanPromo = dto.PromoCode.Trim().ToUpperInvariant();
-                    var promo = await _context.PromoCodes.FirstOrDefaultAsync(p => p.Code.ToUpper() == cleanPromo && p.IsActive);
-                    if (promo != null && (!promo.ExpiryDate.HasValue || promo.ExpiryDate.Value >= DateTime.UtcNow))
+                    var promo = await _context.PromoCodes.FirstOrDefaultAsync(p => p.Code.ToUpper() == cleanPromo);
+                    string? rejection = promo?.GetRejectionReason(totalSum);
+                    if (rejection != null) throw new Exception(rejection);
+                    if (promo != null)
                     {
-                        if (promo.DiscountPercent > 0)
-                        {
-                            discount = Math.Round(totalSum * (promo.DiscountPercent / 100m), 0);
-                        }
-                        else if (promo.DiscountAmount > 0)
-                        {
-                            discount = Math.Min(totalSum, promo.DiscountAmount);
-                        }
+                        discount = promo.CalculateDiscount(totalSum);
                         appliedPromo = promo.Code;
                         promo.UsageCount += 1;
                     }
@@ -364,6 +370,8 @@ namespace lynchism.Services
                     // Бесплатная доставка от 2000 грн при полной онлайн-оплате (WayForPay)
                     deliveryCost = 0m;
                 }
+                // Ціну міжнародної доставки визначає сервер; безкоштовна доставка діє тільки по Україні
+                if (abroad != null) deliveryCost = abroad.Value.Option.CostUah;
                 decimal finalSum = Math.Max(0, totalSum - discount) + deliveryCost;
 
                 var order = new Order
@@ -376,11 +384,11 @@ namespace lynchism.Services
                     FirstName = dto.FirstName,
                     LastName = dto.LastName,
                     Phone = dto.Phone,
-                    Country = string.IsNullOrWhiteSpace(dto.Country) ? "Ukraine" : dto.Country,
+                    Country = abroad?.Destination.Country ?? InternationalShipping.Domestic,
                     ZipCode = dto.ZipCode,
                     Sum = finalSum,
                     TotalWeight = guestTotalWeight > 0 ? guestTotalWeight : 100m,
-                    Carrier = string.IsNullOrWhiteSpace(dto.Carrier) ? "Nova Poshta" : dto.Carrier,
+                    Carrier = abroad?.Option.Carrier ?? (string.IsNullOrWhiteSpace(dto.Carrier) ? "Nova Poshta" : dto.Carrier),
                     DeliveryType = string.IsNullOrWhiteSpace(dto.DeliveryType) ? "Warehouse" : dto.DeliveryType,
                     DeliveryBranch = dto.DeliveryBranch,
                     DeliveryCity = dto.DeliveryCity,
@@ -519,6 +527,12 @@ namespace lynchism.Services
                         return;
                     }
 
+                    // Укрпошта, Meest і закордон оформлюються вручну: накладна Нової Пошти тут була б зайвою
+                    bool novaPoshtaOrder = string.IsNullOrWhiteSpace(order.Carrier) ||
+                        order.Carrier.Contains("Nova", StringComparison.OrdinalIgnoreCase) ||
+                        order.Carrier.Contains("Нова", StringComparison.OrdinalIgnoreCase);
+                    if (!novaPoshtaOrder || !InternationalShipping.IsDomestic(order.Country)) return;
+
                     // Розрахунок післяплати (COD / залишок 50% вартості замовлення)
                     decimal redeliveryMoney = 0m;
                     bool isPreOrderDeposit = string.Equals(order.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase);
@@ -571,6 +585,22 @@ namespace lynchism.Services
             });
         }
         
+        /// <summary>
+        /// Трек-номер, внесений вручну (міжнародні відправлення, Укрпошта, Meest).
+        /// Замовлення вважається відправленим — лист покупцю надішле OrderNotifier.
+        /// </summary>
+        public async Task<Order?> SetTrackingNumber(int orderId, string trackingNumber)
+        {
+            var order = await GetOrderById(orderId);
+            if (order == null) return null;
+
+            order.TrackingNumber = trackingNumber;
+            if (order.Status != "Completed") order.Status = "Shipped";
+
+            await _context.SaveChangesAsync();
+            return order;
+        }
+
         public async Task<Order?> UpdateOrderStatus(int orderId, string newStatus)
         {
             var order = await GetOrderById(orderId);
@@ -581,7 +611,40 @@ namespace lynchism.Services
             await _context.SaveChangesAsync();
             return order;
         }
-        public async Task<PagedResult<OrderDTO>> GetAllOrdersPaged(int page, int pageSize, string? statusFilter = null)
+        /// <summary>
+        /// Оплаченные заказы за последние дни. По дням их раскладывает браузер —
+        /// в часовом поясе того, кто смотрит.
+        /// </summary>
+        public async Task<SalesStatsDTO> GetSalesStats(int days)
+        {
+            var since = DateTime.UtcNow.AddDays(-days);
+            var sold = new[] { "Paid", "Prepaid_Deposit", "Processing", "Shipped", "Completed" };
+            var orders = _context.Orders.AsNoTracking()
+                .Where(o => o.DateOfIssuance >= since && sold.Contains(o.Status));
+
+            var items = await orders
+                .SelectMany(o => o.Products)
+                .Select(i => new { i.ProductId, i.Product.Name, i.Quantity, i.Price })
+                .ToListAsync();
+
+            return new SalesStatsDTO
+            {
+                Orders = await orders.Select(o => new SaleDTO { Date = o.DateOfIssuance, Sum = o.Sum }).ToListAsync(),
+                Top = items.GroupBy(i => new { i.ProductId, i.Name })
+                    .Select(g => new TopProductDTO
+                    {
+                        ProductId = g.Key.ProductId,
+                        Name = g.Key.Name,
+                        Quantity = g.Sum(i => i.Quantity),
+                        Sum = g.Sum(i => i.Price * i.Quantity)
+                    })
+                    .OrderByDescending(p => p.Quantity).ThenByDescending(p => p.Sum)
+                    .Take(5)
+                    .ToList()
+            };
+        }
+
+        public async Task<PagedResult<OrderDTO>> GetAllOrdersPaged(int page, int pageSize, string? statusFilter = null, string? search = null)
         {
             var query = _context.Orders
                 .Include(o => o.Products).ThenInclude(oi => oi.Product)
@@ -598,6 +661,16 @@ namespace lynchism.Services
                 query = query.Where(o => o.Status != "Cancelled" && o.Status != "Draft");
             }
 
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var text = search.Trim().TrimStart('#');
+                var like = $"%{text}%";
+                int.TryParse(text, out var id);
+                query = query.Where(o => o.Id == id
+                    || EF.Functions.ILike(o.LastName, like) || EF.Functions.ILike(o.FirstName, like)
+                    || EF.Functions.ILike(o.Phone, like) || EF.Functions.ILike(o.TrackingNumber!, like));
+            }
+
             query = query.OrderByDescending(o => o.DateOfIssuance);
 
             var totalCount = await query.CountAsync();
@@ -612,11 +685,16 @@ namespace lynchism.Services
                     TotalSum = o.Sum,
                     StreetAddress = o.StreetAddress,
                     Phone = o.Phone,
+                    FirstName = o.FirstName,
+                    LastName = o.LastName,
+                    Email = o.Client.Email,
                     PaymentMethod = o.PaymentMethod,
                     Carrier = o.Carrier,
                     DeliveryType = o.DeliveryType,
                     DeliveryBranch = o.DeliveryBranch,
                     DeliveryCity = o.DeliveryCity,
+                    Country = o.Country,
+                    ZipCode = o.ZipCode,
                     DeliveryCost = o.DeliveryCost,
                     PromoCode = o.PromoCode,
                     DiscountSum = o.DiscountSum,

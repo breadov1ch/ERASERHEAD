@@ -1,4 +1,5 @@
 import { API_URL } from "./config";
+import { refreshTokens } from "./api";
 
 const GUEST_CART_KEY = "eraserhead_guest_cart";
 
@@ -136,5 +137,45 @@ export const mergeGuestCartWithServer = async (token) => {
     }
   } catch (err) {
     console.error("Error merging guest cart:", err);
+  }
+};
+
+const firstColor = (product) => {
+  try {
+    const [color] = JSON.parse(product.colorsJson || "[]");
+    return (typeof color === "string" ? color : color?.name) || "";
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Добавляет одну вещь в корзину аккаунта или гостя.
+ * false — не хватает остатка; при сбое сервера вещь кладётся в гостевую корзину.
+ */
+export const addItemToCart = async (product, size) => {
+  const color = firstColor(product);
+  const asGuest = () => addToGuestCart(product, size, 1, color).success;
+  if (!localStorage.getItem("access_token")) return asGuest();
+
+  const send = () => fetch(`${API_URL}/Cart/add-to-cart`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${localStorage.getItem("access_token")}`
+    },
+    body: JSON.stringify({ productId: product.id, quantity: 1, size, color })
+  });
+
+  try {
+    let response = await send();
+    if (response.status === 401 && await refreshTokens()) response = await send();
+    if (response.ok) {
+      window.dispatchEvent(new Event("cartUpdated"));
+      return true;
+    }
+    return response.status === 400 ? false : asGuest();
+  } catch {
+    return asGuest();
   }
 };

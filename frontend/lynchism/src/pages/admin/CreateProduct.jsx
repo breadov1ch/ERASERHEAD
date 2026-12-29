@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { refreshTokens } from '../../api';
 import { API_URL } from '../../config';
@@ -60,7 +60,7 @@ export default function CreateProduct() {
 
   const [product, setProduct] = useState({
     name: '',
-    category: 'Tops',
+    category: 'Hoodies',
     gender: 'Unisex',
     price: 3200,
     oldPrice: '',
@@ -72,11 +72,13 @@ export default function CreateProduct() {
     fabric: '100% COTTON 480 GSM',
     imageURL: '',
     images: [],
-    weight: 100,
+    weight: 400,
     isPreOrder: false
   });
 
   const [newImageUrl, setNewImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const localPhotoInputRef = useRef(null);
 
   const [sizes, setSizes] = useState([
     { size: 'S', quantity: 10 },
@@ -229,6 +231,56 @@ export default function CreateProduct() {
     setNewImageUrl('');
   };
 
+  const handleUploadLocalImages = async (filesList) => {
+    const files = Array.from(filesList || []).filter(f => f && f.type && f.type.startsWith('image/'));
+    if (files.length === 0) return;
+
+    const token = localStorage.getItem('access_token');
+    if (!token) return navigate('/login');
+
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      files.forEach(f => formData.append('files', f));
+
+      let res = await fetch(`${API_URL}/api/media/upload`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData
+      });
+
+      if (res.status === 401) {
+        const refreshed = await refreshTokens();
+        if (refreshed) {
+          const freshToken = localStorage.getItem('access_token');
+          res = await fetch(`${API_URL}/api/media/upload`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${freshToken}` },
+            body: formData
+          });
+        }
+      }
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.urls?.length > 0) {
+        setProduct(prev => {
+          const merged = Array.from(new Set([...prev.images, ...data.urls]));
+          return {
+            ...prev,
+            images: merged,
+            imageURL: prev.imageURL || merged[0] || ''
+          };
+        });
+      } else {
+        setError(data?.message || 'Не удалось загрузить фото');
+      }
+    } catch (err) {
+      setError('Ошибка при загрузке фото на сервер');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const removeImage = (index) => {
     setProduct(prev => {
       const updated = prev.images.filter((_, i) => i !== index);
@@ -369,6 +421,20 @@ export default function CreateProduct() {
         {success && (
           <div className="p-4 bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs uppercase tracking-wider">
             {success}
+          </div>
+        )}
+
+        {!localStorage.getItem('access_token') && (
+          <div className="p-4 bg-amber-950/50 border border-amber-500/70 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3">
+            <span>
+              <strong>Вы не вошли в аккаунт на этом домене (localhost:3000):</strong> для создания товара войдите в админ-аккаунт.
+            </span>
+            <Link
+              to="/login"
+              className="bg-amber-400 hover:bg-amber-300 text-black font-black uppercase px-4 py-1.5 text-[11px]"
+            >
+              Войти →
+            </Link>
           </div>
         )}
 
@@ -650,20 +716,39 @@ export default function CreateProduct() {
               2. Фотографии товара
             </h2>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 type="url"
                 value={newImageUrl}
                 onChange={(e) => setNewImageUrl(e.target.value)}
                 placeholder="Вставьте ссылку на фото (https://...)"
-                className="flex-1 bg-black border border-zinc-800 px-3.5 py-2 text-xs text-white outline-none focus:border-zinc-500 font-mono"
+                className="flex-1 min-w-[200px] bg-black border border-zinc-800 px-3.5 py-2 text-xs text-white outline-none focus:border-zinc-500 font-mono"
               />
               <button
                 type="button"
                 onClick={addImage}
-                className="bg-white text-black font-bold uppercase tracking-wider px-4 py-2 text-xs hover:bg-zinc-200 transition-colors"
+                className="bg-white text-black font-bold uppercase tracking-wider px-4 py-2 text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
               >
                 + Добавить
+              </button>
+              <input
+                ref={localPhotoInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  handleUploadLocalImages(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => localPhotoInputRef.current?.click()}
+                className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 font-bold uppercase tracking-wider px-4 py-2 text-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {uploadingImage ? 'Загрузка...' : 'Загрузить файл'}
               </button>
             </div>
 

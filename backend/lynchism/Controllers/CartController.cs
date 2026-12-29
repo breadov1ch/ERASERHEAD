@@ -94,7 +94,9 @@ namespace lynchism.Controllers
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteCart(int id)
         {
-            var result = await _cartService.DeleteFromCart(id);
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int clientId)) return Unauthorized();
+
+            var result = await _cartService.DeleteFromCart(id, clientId);
             if (result) return Ok();
             return BadRequest();
         }
@@ -103,7 +105,9 @@ namespace lynchism.Controllers
         [HttpPut("change-quantity")]
         public async Task<ActionResult<CartItem>> ChangeQuantity(int id, int quantity)
         {
-            var cartItem = await _cartService.ChangeProductQuantity(id, quantity);
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int clientId)) return Unauthorized();
+
+            var cartItem = await _cartService.ChangeProductQuantity(id, quantity, clientId);
             if(cartItem != null) return Ok(cartItem);
             return BadRequest();
         }

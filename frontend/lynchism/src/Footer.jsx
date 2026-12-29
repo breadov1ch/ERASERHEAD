@@ -1,128 +1,128 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowPathIcon, ArrowUpIcon, ArrowUpRightIcon, CreditCardIcon, EnvelopeIcon, TruckIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from './i18n';
+import { SELLER } from './seller';
+
+const PAYMENTS = ['Visa', 'Mastercard', 'Apple Pay', 'Google Pay'];
 
 export default function Footer() {
-  const { t } = useTranslation();
+  const { t, loc } = useTranslation();
+
+  const perks = [
+    ['shipping', TruckIcon],
+    ['guarantee', ArrowPathIcon],
+    ['payment', CreditCardIcon]
+  ];
+
+  const columns = [
+    [loc('Магазин', 'Shop', 'Магазин'), [
+      ['/catalog', t("nav_catalog")],
+      ['/wishlist', loc('Обране', 'Wishlist', 'Избранное')],
+      ['/cart', t("nav_cart")],
+      ['/profile', t("nav_profile")],
+      ['/about', t("nav_about")]
+    ]],
+    [loc('Покупцям', 'Help', 'Покупателям'), [
+      ['/delivery', loc('Доставка та повернення', 'Delivery and returns', 'Доставка и возврат')],
+      ['/offer', loc('Публічна оферта', 'Public offer', 'Публичная оферта')],
+      ['/privacy', loc('Конфіденційність', 'Privacy policy', 'Конфиденциальность')]
+    ]]
+  ];
+
+  const heading = "text-xs font-bold uppercase tracking-widest text-stone-500 mb-4";
+  // подчёркивание «выезжает» слева при наведении
+  const link = "bg-gradient-to-r from-current to-current bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-0.5 transition-[background-size,color] duration-300 hover:bg-[length:100%_1px] hover:text-stone-900";
+  const social = "group btn-press inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-colors";
+  const arrow = "w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5";
 
   return (
-    <footer className="w-full bg-[#111111] border-t border-zinc-700 pt-16 pb-12 px-6 sm:px-12 font-mono uppercase text-zinc-300">
-      <div className="max-w-[1500px] mx-auto">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-16 mb-16">
-
-          {/* Колонка 1: Бренд и концепт */}
-          <div className="space-y-4">
-            <h2 className="text-white text-2xl font-black tracking-tight leading-none">
-              ERASERHEAD
-            </h2>
-            <div className="space-y-1.5 text-[10px] text-zinc-500 tracking-[0.2em] leading-relaxed">
-              <p>ARCHIVE // INDUSTRIAL APPAREL LAB</p>
-              <p>{t("footer_origin")}</p>
-              <p className="text-zinc-600 pt-2 font-mono">STATUS: SYSTEM_ONLINE_2026</p>
-            </div>
-            <p className="text-[11px] text-zinc-400 normal-case leading-relaxed pt-1">
-              {t("footer_desc")}
+    <footer className="w-full overflow-hidden bg-white border-t border-stone-200 text-sm text-stone-600">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14">
+        <div className="flex flex-col gap-6 rounded-3xl bg-stone-100 p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="text-2xl sm:text-3xl font-black tracking-tight text-stone-900">
+              {loc('Будьте в курсі нових дропів', 'Catch every new drop', 'Будьте в курсе новых дропов')}
+            </p>
+            <p className="mt-2 max-w-md leading-relaxed">
+              {loc('Новинки та відповіді на питання — у наших соцмережах.', 'New arrivals and answers to your questions are on our socials.', 'Новинки и ответы на вопросы — в наших соцсетях.')}
             </p>
           </div>
-
-          {/* Колонка 2: Навигация */}
-          <div className="space-y-3">
-            <h3 className="text-zinc-500 text-[10px] tracking-[0.3em] font-bold">
-              {t("footer_nav_title")}
-            </h3>
-            <div className="flex flex-col gap-2.5 text-xs tracking-wider">
-              <Link to="/catalog" className="hover:text-white transition-colors">
-                {t("nav_catalog")}
-              </Link>
-              <Link to="/about" className="hover:text-white transition-colors">
-                {t("nav_about")}
-              </Link>
-              <Link to="/cart" className="hover:text-white transition-colors">
-                {t("nav_cart")}
-              </Link>
-              <Link to="/profile" className="hover:text-white transition-colors">
-                {t("nav_profile")}
-              </Link>
-            </div>
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+            <a href="https://t.me/eraserhead_store" target="_blank" rel="noreferrer" className={`${social} bg-stone-900 text-white hover:bg-stone-700`}>
+              Telegram <ArrowUpRightIcon className={arrow} />
+            </a>
+            <a href="https://instagram.com/eraserhead.store" target="_blank" rel="noreferrer" className={`${social} border border-stone-300 text-stone-900 hover:bg-white`}>
+              Instagram <ArrowUpRightIcon className={arrow} />
+            </a>
           </div>
-
-          {/* Колонка 3: Сервис и доставка */}
-          <div className="space-y-3">
-            <h3 className="text-zinc-500 text-[10px] tracking-[0.3em] font-bold">
-              {t("footer_service_title")}
-            </h3>
-            <div className="space-y-2 text-xs text-zinc-400 leading-relaxed tracking-wider normal-case">
-              <p>
-                <strong className="text-white uppercase font-mono block mb-0.5">
-                  {t("footer_shipping_label")}
-                </strong>
-                {t("footer_shipping_desc")}
-              </p>
-              <p>
-                <strong className="text-white uppercase font-mono block mb-0.5">
-                  {t("footer_guarantee_label")}
-                </strong>
-                {t("footer_guarantee_desc")}
-              </p>
-              <p>
-                <strong className="text-white uppercase font-mono block mb-0.5">
-                  {t("footer_payment_label")}
-                </strong>
-                {t("footer_payment_desc")}
-              </p>
-            </div>
-          </div>
-
-          {/* Колонка 4: Контакты и соцсети */}
-          <div className="space-y-3">
-            <h3 className="text-zinc-500 text-[10px] tracking-[0.3em] font-bold">
-              {t("footer_contacts_title")}
-            </h3>
-            <div className="flex flex-col gap-2.5 text-xs tracking-wider">
-              <a
-                href="https://t.me/eraserhead_store"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-white transition-colors flex items-center gap-2"
-              >
-                <span>↗</span> {t("footer_tg")}
-              </a>
-              <a
-                href="https://instagram.com/eraserhead.store"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-white transition-colors flex items-center gap-2"
-              >
-                <span>↗</span> Instagram
-              </a>
-              <a
-                href="mailto:eraserhead.store@gmail.com"
-                className="hover:text-white transition-colors flex items-center gap-2"
-              >
-                <span>✉</span> eraserhead.store@gmail.com
-              </a>
-            </div>
-          </div>
-
         </div>
 
-        {/* Нижняя полоса */}
-        <div className="border-t border-zinc-900 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] text-zinc-600 tracking-widest">
-          <div>
+        <ul className="grid gap-5 py-10 border-b border-stone-200 md:grid-cols-3">
+          {perks.map(([key, Icon]) => (
+            <li key={key} className="flex gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-900">
+                <Icon className="w-5 h-5" />
+              </span>
+              <p className="leading-relaxed">
+                <strong className="block font-bold text-stone-900">{t(`footer_${key}_label`).replace(/:$/, '')}</strong>
+                {t(`footer_${key}_desc`)}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-10 lg:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
+          <div className="col-span-2 lg:col-span-1">
+            <p className="text-lg font-extrabold text-stone-900 mb-3">ERASERHEAD</p>
+            <p className="max-w-sm leading-relaxed">{t("footer_desc")}</p>
+          </div>
+
+          {columns.map(([title, items]) => (
+            <nav key={title} aria-label={title} className="flex flex-col items-start gap-2.5">
+              <h3 className={heading}>{title}</h3>
+              {items.map(([to, label]) => (
+                <Link key={to} to={to} className={link}>{label}</Link>
+              ))}
+            </nav>
+          ))}
+
+          <div className="col-span-2 flex flex-col items-start gap-2.5 lg:col-span-1">
+            <h3 className={heading}>{t("footer_contacts_title")}</h3>
+            <a href={`mailto:${SELLER.email}`} className={`${link} inline-flex items-center gap-2 break-all`}>
+              <EnvelopeIcon className="w-4 h-4 shrink-0" /> {SELLER.email}
+            </a>
+            {SELLER.phone && <a href={`tel:${SELLER.phone.replace(/[^+0-9]/g, '')}`} className={link}>{SELLER.phone}</a>}
+          </div>
+        </div>
+
+        <svg viewBox="0 0 1000 118" aria-hidden="true" className="block w-full select-none fill-stone-200">
+          <text x="0" y="112" textLength="1000" lengthAdjust="spacingAndGlyphs" className="font-display" fontSize="150">ERASERHEAD</text>
+        </svg>
+
+        <div className="flex flex-col-reverse gap-5 border-t border-stone-200 py-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
+          <p>
             {t("footer_all_rights")}
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
-              <span className="px-2 py-0.5 bg-black border border-zinc-800 text-[8px] text-zinc-400 font-mono">VISA</span>
-              <span className="px-2 py-0.5 bg-black border border-zinc-800 text-[8px] text-zinc-400 font-mono">MASTERCARD</span>
-              <span className="px-2 py-0.5 bg-black border border-zinc-800 text-[8px] text-zinc-400 font-mono">APPLE PAY</span>
-              <span className="px-2 py-0.5 bg-black border border-zinc-800 text-[8px] text-zinc-400 font-mono">GOOGLE PAY</span>
-            </div>
-            <span className="font-mono text-zinc-700">V.1.2.0_STABLE</span>
+            {SELLER.name && (
+              <span className="block mt-1">
+                {[SELLER.name, SELLER.taxId && `РНОКПП ${SELLER.taxId}`, SELLER.legalAddress].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {PAYMENTS.map((name) => (
+              <span key={name} className="rounded-md border border-stone-200 px-2.5 py-1 font-semibold text-stone-600">{name}</span>
+            ))}
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-label={loc('Нагору', 'Back to top', 'Наверх')}
+              className="btn-press ml-auto sm:ml-2 flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 text-stone-900 cursor-pointer hover:bg-stone-100"
+            >
+              <ArrowUpIcon className="w-4 h-4" />
+            </button>
           </div>
         </div>
-
       </div>
     </footer>
   );

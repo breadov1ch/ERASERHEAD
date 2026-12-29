@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { refreshTokens, initTokenRefresher } from './api';
+import { API_URL } from './config';
 import { getGuestCartCount } from './cartManager';
 import { LanguageProvider } from './i18n';
 import { CurrencyProvider } from './currency';
@@ -30,6 +31,10 @@ import OrderPostPage from './pages/OrderPostPage';
 import ConfirmationPage from './pages/ConfirmationPage';
 import ProfilePage from './pages/ProfilePage';
 import About from './pages/About';
+import WishlistPage from './pages/WishlistPage';
+import DeliveryPage from './pages/DeliveryPage';
+import OfferPage from './pages/OfferPage';
+import PrivacyPage from './pages/PrivacyPage';
 
 // Админские страницы
 import AdminPanel from './pages/admin/AdminPanel';
@@ -39,7 +44,14 @@ import CreateProduct from './pages/admin/CreateProduct';
 
 import ErrorPage from './pages/ErrorPage';
 
-const API_URL = process.env.REACT_APP_API_URL;
+function PageTransition({ children }) {
+  const { pathname } = useLocation();
+  return <div key={pathname} className="page-enter">{children}</div>;
+}
+
+function StoreFooter() {
+  return useLocation().pathname.startsWith('/admin') ? null : <Footer />;
+}
 
 function AppContent() {
   const [cartItemsCount, setCartItemsCount] = useState(0);
@@ -104,11 +116,16 @@ function AppContent() {
     <BrowserRouter>
       <Header cartCount={cartItemsCount} />
       <ScrollToTop />
+      <PageTransition>
       <Routes>
         <Route path='/' element={<Home />} />
         <Route path='/catalog' element={<Catalog />} />
         <Route path='/product/:id' element={<ProductPage updateCart={refreshCartCount} />} />
         <Route path='/about' element={<About />} />
+        <Route path='/wishlist' element={<WishlistPage />} />
+        <Route path='/delivery' element={<DeliveryPage />} />
+        <Route path='/offer' element={<OfferPage />} />
+        <Route path='/privacy' element={<PrivacyPage />} />
         <Route path='/login' element={<LoginPage />} />
         <Route path='/register' element={<RegisterPage />} />
         <Route path='/forgot-password' element={<ForgotPasswordPage />} />
@@ -124,15 +141,17 @@ function AppContent() {
         <Route path='/track/*' element={<Navigate to='/profile' replace />} />
         
         {/* Админские роуты */}
-        <Route path='/admin' element={<AdminPanel />} />
-        <Route path="/admin/order/:id" element={<OrderDetail />} />
-        <Route path="/admin/change-product/:id" element={<ChangeProduct />} />
-        <Route path="/admin/create-product" element={<CreateProduct />} />
+        <Route path='/admin' element={<div className="theme-light"><AdminPanel /></div>} />
+        <Route path="/admin/order/:id" element={<div className="theme-light"><OrderDetail /></div>} />
+        <Route path="/admin/change-product/:id" element={<div className="theme-light"><ChangeProduct /></div>} />
+        <Route path="/admin/feedback" element={<Navigate to="/admin?tab=reviews" replace />} />
+        <Route path="/admin/create-product" element={<div className="theme-light"><CreateProduct /></div>} />
         
         {/* Ошибка 404 */}
         <Route path='*' element={<ErrorPage />} />
       </Routes>
-      <Footer />
+      </PageTransition>
+      <StoreFooter />
       <CookieBanner />
       <ToastNotification />
     </BrowserRouter>

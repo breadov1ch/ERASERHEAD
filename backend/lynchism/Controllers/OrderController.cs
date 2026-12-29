@@ -75,9 +75,6 @@ namespace lynchism.Controllers
                 status = order.Status,
                 paymentMethod = order.PaymentMethod,
                 sum = order.Sum,
-                firstName = order.FirstName,
-                lastName = order.LastName,
-                email = order.Client?.Email,
                 hasPreOrder = hasPreOrder,
                 preOrderSum = preOrderSum,
                 preOrderDeposit = preOrderDeposit,
@@ -95,12 +92,13 @@ namespace lynchism.Controllers
             });
         }
 
-        [AllowAnonymous]
+        [Authorize]
         [HttpDelete("cancel-pending/{orderId}")]
         public async Task<ActionResult> CancelPendingOrder(int orderId)
         {
             var order = await _orderService.GetOrderByOrderId(orderId);
             if (order == null) return NotFound("Замовлення не знайдено");
+            if (User.FindFirstValue(ClaimTypes.NameIdentifier) != order.ClientId.ToString()) return Forbid();
 
             if (order.Status == "Pending" || order.Status == "Awaiting_Payment" || order.Status == "Draft")
             {
@@ -126,14 +124,39 @@ namespace lynchism.Controllers
 
         [Authorize(Roles = "Admin,Staff,Manager")]
         [HttpGet("getAllOrders")]
-        public async Task<ActionResult<PagedResult<OrderDTO>>> GetAllOrders([FromQuery] int page = 1, [FromQuery] int pageSize = 10, [FromQuery] string? status = null)
+        public async Task<ActionResult<PagedResult<OrderDTO>>> GetAllOrders([FromQuery] int page = 1, [FromQuery] int pageSize = 10, [FromQuery] string? status = null, [FromQuery] string? search = null)
         {
-            var allOrders = await _orderService.GetAllOrdersPaged(page, pageSize, status);
+            var allOrders = await _orderService.GetAllOrdersPaged(page, pageSize, status, search);
             if (allOrders == null || !allOrders.Items.Any())
             {
                 return NotFound("В системе пока нет ни одного заказа.");
             }
             return Ok(allOrders);
+        }
+
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpPost("tracking/{orderId}")]
+        public async Task<ActionResult> SetTracking(int orderId, [FromBody] TrackingUpdate update)
+        {
+            var number = update.TrackingNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (number.Length < 6 || number.Length > 40 || !number.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            {
+                return BadRequest(new { message = "Трек-номер: 6–40 латинских букв и цифр." });
+            }
+
+            var order = await _orderService.SetTrackingNumber(orderId, number);
+            if (order == null) return NotFound(new { message = "Заказ не найден." });
+
+            return Ok(new { trackingNumber = order.TrackingNumber, status = order.Status });
+        }
+
+        public record TrackingUpdate(string? TrackingNumber);
+
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpGet("stats")]
+        public async Task<ActionResult<SalesStatsDTO>> GetStats()
+        {
+            return Ok(await _orderService.GetSalesStats(30));
         }
 
         [Authorize]

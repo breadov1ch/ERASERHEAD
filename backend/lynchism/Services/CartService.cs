@@ -104,9 +104,9 @@ namespace lynchism.Services
                 return null;
             }
         }
-        public async Task<bool> DeleteFromCart(int id)
+        public async Task<bool> DeleteFromCart(int id, int clientId)
         {
-            CartItem? finded_cartItems = await _context.CartItems.FirstOrDefaultAsync(c => c.Id == id);
+            CartItem? finded_cartItems = await _context.CartItems.FirstOrDefaultAsync(c => c.Id == id && c.ClientId == clientId);
             if (finded_cartItems != null)
             {
                 _context.Remove(finded_cartItems);
@@ -125,11 +125,11 @@ namespace lynchism.Services
             }
             return true;
         }
-        public async Task<CartItem?> ChangeProductQuantity(int cartId, int quantity)
+        public async Task<CartItem?> ChangeProductQuantity(int cartId, int quantity, int clientId)
         {
             if (quantity <= 0) return null;
 
-            var cartItem = await _context.CartItems.FirstOrDefaultAsync(c => c.Id == cartId);
+            var cartItem = await _context.CartItems.FirstOrDefaultAsync(c => c.Id == cartId && c.ClientId == clientId);
             if (cartItem == null) return null;
 
             var product = await _context.Products

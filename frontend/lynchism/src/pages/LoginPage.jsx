@@ -57,59 +57,59 @@ export default function LoginPage() {
   };
 
   return (
-    <div className='min-h-screen flex justify-center bg-[#131313] flex '>
+    <div className='min-h-screen flex justify-center bg-stone-50 flex '>
       <div className='hidden lg:flex w-full items-start justify-center flex-col px-[5%]'>
-        <h1 className="font-display text-[7vw] xl:text-[115px] font-black uppercase text-white 
-               tracking-[-0.06em] leading-[0.75] ml-[-0.05em]">
+        <h1 className="font-display text-[5vw] xl:text-[80px] font-bold text-stone-900 
+               leading-none">
           ERASERHEAD
         </h1>
-        <p className='max-w-[900px] font-mono text-[11px] text-zinc-500 uppercase tracking-[0.15em] leading-relaxed mt-3'>
-          ARCHIVE // INDUSTRIAL APPAREL LAB. <br />
+        <p className='max-w-[900px] text-[13px] text-stone-500 leading-relaxed mt-3'>
+          
           DESIGNED & CRAFTED IN DNIPRO, UKRAINE.
         </p>
       </div>
-      <div className='bg-black w-full lg:w-1/2 lg:max-w-[550px] lg:mr-[5%] flex flex-col items-start justify-center p-8 sm:p-14 xl:p-20 border border-zinc-800 shadow-2xl'>
-        <h1 className='text-white text-2xl font-black uppercase tracking-[0.05em]'>
-          {loc('Авторизація', 'Authentication', 'Авторизация')}
+      <div className='bg-white w-full lg:w-1/2 lg:max-w-[550px] lg:mr-[5%] flex flex-col items-start justify-center p-8 sm:p-14 xl:p-20 border border-stone-200 rounded-xl '>
+        <h1 className='text-stone-900 text-2xl font-bold '>
+          {loc('Вхід', 'Authentication', 'Вход')}
         </h1>
-        <p className='text-zinc-500 uppercase tracking-[0.2em] text-[10px] font-mono mt-1'>
+        <p className='text-stone-500 text-xs mt-1'>
           {loc('Вхід до особистого кабінету', 'Identity Verification', 'Вход в личный кабинет')}
         </p>
 
         <form className='flex flex-col mt-8 w-full' onSubmit={loginUser}>
-          <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block">
+          <label className="font-bold text-stone-500 text-xs block">
             {loc('Електронна пошта', 'Email Address', 'Электронная почта')}
           </label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+            className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
             placeholder="user@eraserhead.com"
             required
           />
 
-          <label className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.25em] block mt-6">
+          <label className="font-bold text-stone-500 text-xs block mt-6">
             {loc('Пароль', 'Password', 'Пароль')}
           </label>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="bg-transparent text-zinc-200 font-mono text-sm outline-none placeholder:text-zinc-700 border-b border-zinc-700 focus:border-white py-2 transition-colors"
+            className="bg-transparent text-stone-800 text-sm outline-none placeholder:text-stone-300 border-b border-stone-200 focus:border-stone-900 py-2 transition-colors"
             placeholder="•••••••••••"
             required
           />
 
           {error && (
-            <span className="text-red-400 text-xs mt-3 block font-mono border border-red-900/60 bg-red-950/30 p-2">
+            <span className="text-red-700 text-xs mt-3 block border border-red-300 bg-red-50 p-2 rounded-xl">
               {error}
             </span>
           )}
 
           <button
             type="submit"
-            className="w-full bg-white text-black py-4 uppercase font-black tracking-[0.3em] text-xs hover:bg-zinc-200 transition-colors mt-8 flex items-center justify-center cursor-pointer active:scale-[0.99]"
+            className="w-full bg-stone-900 text-white py-4 font-bold text-xs hover:bg-stone-700 transition-colors mt-8 flex items-center justify-center cursor-pointer active:scale-[0.99] rounded-xl"
             disabled={isSubmitting}
           >
             {isSubmitting ? (
@@ -121,8 +121,8 @@ export default function LoginPage() {
 
           {/* Разделитель ИЛИ */}
           <div className="relative flex items-center justify-center my-6">
-            <div className="border-t border-zinc-800 w-full"></div>
-            <span className="bg-black px-3 text-[10px] font-mono uppercase tracking-[0.25em] text-zinc-500">
+            <div className="border-t border-stone-200 w-full"></div>
+            <span className="bg-white px-3 text-xs text-stone-500 rounded-xl">
               {loc('АБО', 'OR', 'ИЛИ')}
             </span>
           </div>
@@ -133,16 +133,16 @@ export default function LoginPage() {
             onError={(msg) => setError(msg)} 
           />
 
-          <div className="flex justify-between items-center pt-6 mt-2 border-t border-zinc-900">
+          <div className="flex justify-between items-center pt-6 mt-2 border-t border-stone-200">
             <span
               onClick={() => navigate('/forgot-password')}
-              className="text-zinc-500 hover:text-white text-[10px] font-mono uppercase tracking-widest cursor-pointer transition-colors"
+              className="text-stone-500 hover:text-stone-900 text-xs cursor-pointer transition-colors"
             >
               {t("auth_forgot_pwd") || loc("Забули пароль?", "Forgot password?", "Забыли пароль?")}
             </span>
             <span
               onClick={() => navigate(`/register`)}
-              className="text-white hover:text-zinc-300 text-[10px] uppercase tracking-widest font-bold border-b border-white pb-0.5 cursor-pointer transition-colors"
+              className="text-stone-900 hover:text-stone-700 text-xs font-bold border-b border-stone-900 pb-0.5 cursor-pointer transition-colors"
             >
               {t("auth_register_btn") || loc("Реєстрація", "Register", "Регистрация")}
             </span>

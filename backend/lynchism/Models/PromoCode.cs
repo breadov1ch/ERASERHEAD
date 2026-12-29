@@ -14,5 +14,21 @@ namespace lynchism.Models
         public int UsageCount { get; set; } = 0;
         public int? MaxUsages { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>Почему код нельзя применить к заказу на эту сумму; null, если можно.</summary>
+        public string? GetRejectionReason(decimal subtotal)
+        {
+            if (!IsActive) return "Цей промокод наразі неактивний";
+            if (ExpiryDate.HasValue && ExpiryDate.Value < DateTime.UtcNow) return "Термін дії цього промокоду минув";
+            if (MaxUsages.HasValue && UsageCount >= MaxUsages.Value) return "Ліміт використання цього промокоду вичерпано";
+            if (MinOrderSum > 0 && subtotal < MinOrderSum) return $"Мінімальна сума замовлення для цього промокоду: {MinOrderSum} ₴";
+            return null;
+        }
+
+        public decimal CalculateDiscount(decimal subtotal)
+        {
+            if (DiscountPercent > 0) return Math.Round(subtotal * (DiscountPercent / 100m), 0);
+            return Math.Max(0, Math.Min(subtotal, DiscountAmount));
+        }
     }
 }

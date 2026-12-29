@@ -131,6 +131,19 @@ namespace lynchism.Services
             return null;
         }
 
+        /// <summary>
+        /// Меняет остаток на величину delta одним запросом в базе: покупка, прошедшая между
+        /// открытием админки и нажатием кнопки, не затирается.
+        /// </summary>
+        public async Task<int?> AdjustStock(int productId, string size, int delta)
+        {
+            var rows = _context.ProductSizes.Where(s => s.ProductId == productId && s.Size == size);
+            var changed = await rows.ExecuteUpdateAsync(u => u.SetProperty(
+                s => s.Quantity, s => s.Quantity + delta < 0 ? 0 : s.Quantity + delta));
+            if (changed == 0) return null;
+            return await rows.AsNoTracking().Select(s => s.Quantity).FirstAsync();
+        }
+
         public async Task<List<ProductSize>> UpdateStock(int productId, List<ProductSize> sizes)
         {
             using var transaction = await _context.Database.BeginTransactionAsync();

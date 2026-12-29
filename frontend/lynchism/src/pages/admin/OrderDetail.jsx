@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { refreshTokens } from '../../api';
-
-const API_URL = process.env.REACT_APP_API_URL;
+import { API_URL } from '../../config';
+import CarrierLogo, { usesNpWaybill } from '../../components/CarrierLogo';
+import TrackingForm from './panel/TrackingForm';
 
 export default function OrderDetail() {
   const { id } = useParams();
@@ -254,7 +255,7 @@ export default function OrderDetail() {
             <div className="bg-[#141414] border border-zinc-700 p-4 shadow-md">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider">
-                  🔑 API-КЛЮЧ НОВОЇ ПОШТИ
+                  API-КЛЮЧ НОВОЇ ПОШТИ
                 </span>
                 {apiKeyStatus.hasKey ? (
                   <span className="text-[10px] bg-emerald-950/80 border border-emerald-600 text-emerald-400 px-2 py-0.5 font-bold">
@@ -293,8 +294,22 @@ export default function OrderDetail() {
               )}
             </div>
 
+            {/* Посылки не через API Новой Почты: номер вносится вручную */}
+            {!usesNpWaybill(order) && (
+              <div className="bg-[#181818] border border-zinc-700 p-5 space-y-3">
+                <p className="flex items-center gap-2 text-sm font-bold text-white">
+                  <CarrierLogo carrier={order.carrier} />
+                  {order.carrier}{order.country && order.country !== 'Ukraine' ? ` · ${order.country}` : ''}
+                </p>
+                {order.trackingNumber
+                  ? <p className="font-mono text-lg text-amber-400 select-all">{order.trackingNumber}</p>
+                  : <p className="text-xs text-zinc-400">Оформите посылку на сайте или в отделении службы и внесите номер: покупателю уйдёт письмо об отправке.</p>}
+                <TrackingForm orderId={order.id} onSaved={(data) => setOrder((prev) => ({ ...prev, ...data }))} />
+              </div>
+            )}
+
             {/* БЛОК ТТН НОВОЙ ПОЧТЫ (Накладные и трекинг) */}
-            <div className="bg-[#181818] border-2 border-amber-500/70 p-5 shadow-lg relative overflow-hidden">
+            {usesNpWaybill(order) && <div className="bg-[#181818] border-2 border-amber-500/70 p-5 shadow-lg relative overflow-hidden">
               <div className="flex justify-between items-center border-b border-zinc-700 pb-3 mb-4">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 bg-red-600 rounded-full animate-pulse"></span>
@@ -343,7 +358,7 @@ export default function OrderDetail() {
                     onClick={() => setIsRecreating(true)}
                     className="w-full mt-2 text-[11px] text-zinc-400 hover:text-amber-400 underline font-mono text-center block cursor-pointer"
                   >
-                    🔄 Створити нову ТТН через реальний API Нової Пошти
+                    Створити нову ТТН через реальний API Нової Пошти
                   </button>
                 </div>
               ) : (
@@ -389,7 +404,7 @@ export default function OrderDetail() {
                     disabled={ttnLoading}
                     className="w-full py-2.5 px-4 bg-amber-400 hover:bg-amber-300 text-black font-black text-xs uppercase tracking-widest font-mono transition-colors disabled:opacity-50 cursor-pointer shadow-md"
                   >
-                    {ttnLoading ? 'ЗВ\'ЯЗОК З НОВОЮ ПОШТОЮ...' : '⚡ Створити ТТН у Новій Пошті'}
+                    {ttnLoading ? 'ЗВ\'ЯЗОК З НОВОЮ ПОШТОЮ...' : 'Створити ТТН у Новій Пошті'}
                   </button>
 
                   {isRecreating && (
@@ -409,14 +424,14 @@ export default function OrderDetail() {
                   {ttnMessage.text}
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* ДЕТАЛИ ДОСТАВКИ */}
             <div className='p-6 bg-[#181818] border border-zinc-700 shadow-md'>
               <div className='text-zinc-300 border-b border-zinc-700/80 mb-5 pb-5'>
                 <p className='text-zinc-400 tracking-[0.2em] mb-3 text-xs font-bold uppercase'>SHIPPING_DETAILS</p>
                 <div className='pl-3 space-y-1 text-sm'>
-                  <p><span className="text-zinc-500 text-xs">ПЕРЕВІЗНИК:</span> <strong className="text-amber-400">{order?.carrier || 'Нова Пошта'}</strong> ({order?.deliveryType || 'Відділення'})</p>
+                  <p className="flex items-center gap-2 flex-wrap"><CarrierLogo carrier={order?.carrier} className="w-5 h-5" /><span className="text-zinc-500 text-xs">ПЕРЕВІЗНИК:</span> <strong className="text-amber-400">{order?.carrier || 'Нова Пошта'}</strong> ({order?.deliveryType || 'Відділення'})</p>
                   {order?.deliveryCity && <p><span className="text-zinc-500 text-xs">МІСТО:</span> {order.deliveryCity}</p>}
                   {order?.deliveryBranch && <p><span className="text-zinc-500 text-xs">ВІДДІЛЕННЯ:</span> {order.deliveryBranch}</p>}
                   <p><span className="text-zinc-500 text-xs">АДРЕСА:</span> {order?.streetAddress}</p>

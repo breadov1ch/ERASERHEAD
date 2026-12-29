@@ -2,6 +2,7 @@ using lynchism;
 using lynchism.Models;
 using lynchism.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -9,6 +10,9 @@ using Npgsql.EntityFrameworkCore.PostgreSQL;
 using System;
 using System.Text;
 
+
+// Папка для загруженных фото должна существовать до создания builder, иначе статика не подключится
+Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "products"));
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
@@ -84,6 +88,10 @@ builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<WayForPayService>();
 builder.Services.AddScoped<NovaPoshtaService>();
+builder.Services.AddScoped<MediaService>();
+builder.Services.AddHostedService<StockNotifier>();
+builder.Services.AddHostedService<OrderNotifier>();
+builder.Services.AddSingleton<AttemptLimiter>();
 builder.Services.AddHttpClient();
 
 builder.Services.AddCors(options =>
@@ -153,6 +161,36 @@ using (var scope = app.Services.CreateScope())
             ""MaxUsages"" integer,
             ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT NOW()
         );");
+        await _context.Database.ExecuteSqlRawAsync(@"CREATE TABLE IF NOT EXISTS ""StockRequests"" (
+            ""Id"" serial PRIMARY KEY,
+            ""ProductId"" integer NOT NULL,
+            ""Size"" text NOT NULL,
+            ""Email"" text NOT NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT NOW(),
+            ""NotifiedAt"" timestamp with time zone,
+            ""Attempts"" integer NOT NULL DEFAULT 0
+        );");
+        await _context.Database.ExecuteSqlRawAsync(@"CREATE TABLE IF NOT EXISTS ""Reviews"" (
+            ""Id"" serial PRIMARY KEY,
+            ""ProductId"" integer NOT NULL,
+            ""ClientId"" integer NOT NULL,
+            ""AuthorName"" text NOT NULL,
+            ""Rating"" integer NOT NULL,
+            ""Text"" text NOT NULL DEFAULT '',
+            ""Photos"" text[] NOT NULL DEFAULT ARRAY[]::text[],
+            ""IsApproved"" boolean NOT NULL DEFAULT false,
+            ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT NOW(),
+            UNIQUE (""ClientId"", ""ProductId"")
+        );");
+        await _context.Database.ExecuteSqlRawAsync(@"DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'Orders' AND column_name = 'ShippedEmailAt') THEN
+                    ALTER TABLE ""Orders"" ADD COLUMN ""ShippedEmailAt"" timestamp with time zone;
+                    ALTER TABLE ""Orders"" ADD COLUMN ""ArrivedEmailAt"" timestamp with time zone;
+                    ALTER TABLE ""Orders"" ADD COLUMN ""StatusEmailAttempts"" integer NOT NULL DEFAULT 0;
+                    UPDATE ""Orders"" SET ""ShippedEmailAt"" = NOW(), ""ArrivedEmailAt"" = NOW() WHERE COALESCE(""TrackingNumber"", '') <> '';
+                END IF;
+            END $$;");
         // Обновление цены тестового предзаказа шапки с 10 грн на 450 грн и категории Headwear
         await _context.Database.ExecuteSqlRawAsync(@"UPDATE ""Products"" SET ""Price"" = 450 WHERE ""Id"" = 277 AND ""Price"" = 10;");
         await _context.Database.ExecuteSqlRawAsync(@"UPDATE ""Products"" SET ""Category"" = 'Headwear' WHERE ""Id"" = 277 OR ""Name"" ILIKE '%Hat%' OR ""Name"" ILIKE '%Cap%' OR ""Name"" ILIKE '%Beanie%' OR ""Name"" ILIKE '%Шапка%';");
@@ -178,19 +216,19 @@ using (var scope = app.Services.CreateScope())
                 Console.WriteLine($"[AUTH_INIT] Account {targetEmail} upgraded to Admin.");
             }
         }
-        else
+        else if (Environment.GetEnvironmentVariable("ADMIN_INITIAL_PASSWORD") is { Length: >= 10 } initialAdminPassword)
         {
             var adminUser = new Client
             {
                 Name = "Olga",
                 Email = targetEmail,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!"),
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialAdminPassword),
                 Role = "Admin",
                 AvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80"
             };
             await _context.Clients.AddAsync(adminUser);
             await _context.SaveChangesAsync();
-            Console.WriteLine($"[AUTH_INIT] Admin account created for {targetEmail} with password 'Admin123!'.");
+            Console.WriteLine($"[AUTH_INIT] Admin account created for {targetEmail}.");
         }
     }
     catch (Exception ex)
@@ -210,7 +248,15 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// За прокси хостинга настоящий адрес покупателя приходит в X-Forwarded-For
+var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
+forwarded.KnownNetworks.Clear();
+forwarded.KnownProxies.Clear();
+app.UseForwardedHeaders(forwarded);
+
 app.UseHttpsRedirection();
+
+app.UseStaticFiles();
 
 app.UseCors("AllowReactApp");
 

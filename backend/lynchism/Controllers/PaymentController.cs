@@ -108,82 +108,47 @@ namespace lynchism.Controllers
             frontendUrl = frontendUrl.TrimEnd('/');
             string orderRef = "";
             string status = "";
+            bool signatureValid = false;
 
             if (Request.HasFormContentType)
             {
-                try
-                {
-                    var form = await Request.ReadFormAsync();
-                    orderRef = form["orderReference"].ToString();
-                    status = form["transactionStatus"].ToString();
-                }
-                catch {}
-            }
-
-            if (string.IsNullOrWhiteSpace(orderRef) && Request.Query.ContainsKey("orderReference"))
-            {
-                orderRef = Request.Query["orderReference"].ToString();
-            }
-
-            if (string.IsNullOrWhiteSpace(status))
-            {
-                if (Request.Query.ContainsKey("transactionStatus"))
-                    status = Request.Query["transactionStatus"].ToString();
-                else if (Request.Query.ContainsKey("status"))
-                    status = Request.Query["status"].ToString();
+                var form = await Request.ReadFormAsync();
+                orderRef = form["orderReference"].ToString();
+                status = form["transactionStatus"].ToString();
+                signatureValid = _wayForPayService.ValidateCallbackSignature(
+                    form["merchantAccount"].ToString(),
+                    orderRef,
+                    form["amount"].ToString(),
+                    form["currency"].ToString(),
+                    form["authCode"].ToString(),
+                    form["cardPan"].ToString(),
+                    status,
+                    form["reasonCode"].ToString(),
+                    form["merchantSignature"].ToString());
             }
 
             int orderId = ExtractOrderId(orderRef);
-            if (orderId <= 0 && Request.Query.ContainsKey("orderId") && int.TryParse(Request.Query["orderId"], out int qId))
+
+            // Без действительной подписи ничему из запроса не верим: спрашиваем статус у WayForPay
+            if (orderId > 0 && !signatureValid)
+            {
+                status = await _wayForPayService.CheckTransactionStatusAsync(orderRef) ?? "";
+            }
+
+            bool isApproved = orderId > 0 && string.Equals(status, "Approved", StringComparison.OrdinalIgnoreCase);
+            if (isApproved)
+            {
+                await MarkOrderPaidAsync(orderId);
+            }
+
+            // orderId из query используется только для показа страницы, статус заказа он не меняет
+            if (orderId <= 0 && int.TryParse(Request.Query["orderId"], out int qId))
             {
                 orderId = qId;
             }
 
-            Console.WriteLine($"[WayForPay Return] Received return for orderId={orderId}, orderRef={orderRef}, status={status}");
-
-            if (orderId > 0)
-            {
-                var order = await _context.Orders
-                    .Include(o => o.Client)
-                    .FirstOrDefaultAsync(o => o.Id == orderId);
-
-                if (order != null)
-                {
-                    bool isApproved = string.Equals(status, "Approved", StringComparison.OrdinalIgnoreCase)
-                                   || Request.Query.ContainsKey("paid")
-                                   || string.Equals(status, "InProcessing", StringComparison.OrdinalIgnoreCase)
-                                   || string.IsNullOrWhiteSpace(status);
-
-                    if (isApproved)
-                    {
-                        bool isCod = string.Equals(order.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(order.PaymentMethod, "Prepayment", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(order.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(order.PaymentMethod, "Deposit", StringComparison.OrdinalIgnoreCase);
-
-                        order.Status = isCod ? "Prepaid_Deposit" : "Paid";
-                        await _context.SaveChangesAsync();
-                        Console.WriteLine($"[WayForPay Return] Order #{orderId} updated to status '{order.Status}'");
-
-                        // Асинхронно формуємо ТТН Нової Пошти у фоні
-                        _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
-
-                        if (order.Client != null && !string.IsNullOrWhiteSpace(order.Client.Email))
-                        {
-                            _ = Task.Run(() => _emailService.SendOrderConfirmationEmailAsync(order.Client.Email, order.Client.Name, order.Id, order.Sum));
-                        }
-
-                        return Redirect($"{frontendUrl.TrimEnd('/')}/confirmation/{orderId}?paid=1&status=Approved");
-                    }
-                    else
-                    {
-                        return Redirect($"{frontendUrl.TrimEnd('/')}/confirmation/{orderId}?status={Uri.EscapeDataString(status)}");
-                    }
-                }
-            }
-
-            return Redirect($"{frontendUrl.TrimEnd('/')}/confirmation/{(orderId > 0 ? orderId.ToString() : "")}?paid=1&status=Approved");
+            string suffix = isApproved ? "?paid=1" : $"?status={Uri.EscapeDataString(status)}";
+            return Redirect($"{frontendUrl}/confirmation/{(orderId > 0 ? orderId.ToString() : "")}{suffix}");
         }
 
         public class WayForPayCallbackPayload
@@ -268,7 +233,7 @@ namespace lynchism.Controllers
                 if (!isValid)
                 {
                     Console.WriteLine($"[WayForPay] Signature mismatch for order {orderRef}");
-                    // Even if signature check fails in dev/test environment, continue if transaction is Approved
+                    return BadRequest("Invalid signature");
                 }
 
                 if (string.Equals(status, "Approved", StringComparison.OrdinalIgnoreCase))
@@ -277,19 +242,7 @@ namespace lynchism.Controllers
                     int orderId = ExtractOrderId(orderRef);
                     if (orderId > 0)
                     {
-                        var order = await _context.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
-                        if (order != null)
-                        {
-                            bool isCod = string.Equals(order.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase)
-                                      || string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase);
-
-                            order.Status = isCod ? "Prepaid_Deposit" : "Paid";
-                            await _context.SaveChangesAsync();
-                            Console.WriteLine($"[WayForPay] Order #{orderId} status set to {order.Status}!");
-
-                            // Асинхронно формуємо ТТН Нової Пошти у фоні
-                            _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
-                        }
+                        await MarkOrderPaidAsync(orderId);
                     }
                 }
 
@@ -303,34 +256,36 @@ namespace lynchism.Controllers
             }
         }
 
-        [HttpPost("mark-paid/{orderId}")]
-        public async Task<ActionResult> MarkPaid(int orderId)
+        /// <summary>
+        /// Единственное место, где заказ становится оплаченным.
+        /// Вызывать только после проверки подписи или ответа API WayForPay.
+        /// </summary>
+        private async Task MarkOrderPaidAsync(int orderId)
         {
             var order = await _context.Orders
+                .AsNoTracking()
                 .Include(o => o.Client)
                 .FirstOrDefaultAsync(o => o.Id == orderId);
+            if (order == null) return;
 
-            if (order == null) return NotFound("Order not found");
+            bool isDeposit = new[] { "Cash on Delivery", "COD", "Prepayment", "PreOrder_Deposit", "Deposit" }
+                .Contains(order.PaymentMethod, StringComparer.OrdinalIgnoreCase);
+            string newStatus = isDeposit ? "Prepaid_Deposit" : "Paid";
 
-            bool isCod = string.Equals(order.PaymentMethod, "Cash on Delivery", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(order.PaymentMethod, "Prepayment", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(order.PaymentMethod, "PreOrder_Deposit", StringComparison.OrdinalIgnoreCase)
-                      || string.Equals(order.PaymentMethod, "Deposit", StringComparison.OrdinalIgnoreCase);
+            // Атомарный переход: callback и return приходят почти одновременно,
+            // письмо и ТТН должны сработать один раз, а отправленный заказ не должен откатываться
+            int updated = await _context.Orders
+                .Where(o => o.Id == orderId && (o.Status == "Draft" || o.Status == "Pending" || o.Status == "Awaiting_Payment"))
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, newStatus));
+            if (updated == 0) return;
 
-            order.Status = isCod ? "Prepaid_Deposit" : "Paid";
-            await _context.SaveChangesAsync();
-
-            // Асинхронно формуємо ТТН Нової Пошти у фоні
+            Console.WriteLine($"[WayForPay] Order #{orderId} status set to {newStatus}");
             _orderService.TriggerAsyncNovaPoshtaWaybill(orderId);
 
-            // Отправляем письмо с подтверждением оплаты
             if (order.Client != null && !string.IsNullOrWhiteSpace(order.Client.Email))
             {
                 _ = Task.Run(() => _emailService.SendOrderConfirmationEmailAsync(order.Client.Email, order.Client.Name, order.Id, order.Sum));
             }
-
-            return Ok(new { success = true, orderId = order.Id, status = order.Status });
         }
 
         private static int ExtractOrderId(string orderRef)

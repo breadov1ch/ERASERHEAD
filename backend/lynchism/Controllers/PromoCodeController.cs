@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using lynchism.Models;
@@ -24,6 +25,32 @@ namespace lynchism.Controllers
             public decimal Subtotal { get; set; } = 0;
         }
 
+        public class ApplyPromoDto
+        {
+            public string Code { get; set; } = string.Empty;
+            public decimal OrderAmount { get; set; }
+        }
+
+        [HttpPost("apply")]
+        public async Task<ActionResult> ApplyPromo([FromBody] ApplyPromoDto dto)
+        {
+            string cleanCode = (dto.Code ?? string.Empty).Trim().ToUpperInvariant();
+            var promo = await _context.PromoCodes.FirstOrDefaultAsync(p => p.Code.ToUpper() == cleanCode);
+
+            string? error = promo?.GetRejectionReason(dto.OrderAmount);
+            if (promo == null || error != null)
+            {
+                return BadRequest(new { message = error ?? "Промокод не знайдено" });
+            }
+
+            return Ok(new
+            {
+                code = promo.Code,
+                discountPercent = promo.DiscountPercent,
+                discountAmount = promo.CalculateDiscount(dto.OrderAmount)
+            });
+        }
+
         [HttpGet("validate")]
         public async Task<ActionResult> ValidatePromo([FromQuery] string code, [FromQuery] decimal subtotal = 0)
         {
@@ -41,35 +68,13 @@ namespace lynchism.Controllers
                 return Ok(new { valid = false, message = "Промокод не знайдено" });
             }
 
-            if (!promo.IsActive)
+            string? error = promo.GetRejectionReason(subtotal);
+            if (error != null)
             {
-                return Ok(new { valid = false, message = "Цей промокод наразі неактивний" });
+                return Ok(new { valid = false, message = error });
             }
 
-            if (promo.ExpiryDate.HasValue && promo.ExpiryDate.Value < DateTime.UtcNow)
-            {
-                return Ok(new { valid = false, message = "Термін дії цього промокоду минув" });
-            }
-
-            if (promo.MaxUsages.HasValue && promo.UsageCount >= promo.MaxUsages.Value)
-            {
-                return Ok(new { valid = false, message = "Ліміт використання цього промокоду вичерпано" });
-            }
-
-            if (promo.MinOrderSum > 0 && subtotal < promo.MinOrderSum)
-            {
-                return Ok(new { valid = false, message = $"Мінімальна сума замовлення для цього промокоду: {promo.MinOrderSum} ₴" });
-            }
-
-            decimal discount = 0;
-            if (promo.DiscountPercent > 0)
-            {
-                discount = Math.Round(subtotal * (promo.DiscountPercent / 100m), 0);
-            }
-            else if (promo.DiscountAmount > 0)
-            {
-                discount = Math.Min(subtotal, promo.DiscountAmount);
-            }
+            decimal discount = promo.CalculateDiscount(subtotal);
 
             return Ok(new
             {
@@ -84,6 +89,7 @@ namespace lynchism.Controllers
             });
         }
 
+        [Authorize(Roles = "Admin,Staff,Manager")]
         [HttpGet("all")]
         public async Task<ActionResult> GetAll()
         {
@@ -103,6 +109,7 @@ namespace lynchism.Controllers
             public int? DaysValid { get; set; }
         }
 
+        [Authorize(Roles = "Admin,Staff,Manager")]
         [HttpPost("create")]
         public async Task<ActionResult> Create([FromBody] CreatePromoDto dto)
         {
@@ -141,6 +148,7 @@ namespace lynchism.Controllers
             return Ok(promo);
         }
 
+        [Authorize(Roles = "Admin,Staff,Manager")]
         [HttpDelete("delete/{id}")]
         public async Task<ActionResult> Delete(int id)
         {
@@ -152,6 +160,7 @@ namespace lynchism.Controllers
             return Ok(new { success = true });
         }
 
+        [Authorize(Roles = "Admin,Staff,Manager")]
         [HttpPut("toggle/{id}")]
         public async Task<ActionResult> Toggle(int id)
         {

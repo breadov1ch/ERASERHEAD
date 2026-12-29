@@ -116,26 +116,23 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#131313] text-white font-mono flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#181818] border border-zinc-700 p-8 sm:p-10 shadow-2xl relative">
-        <span className="text-[10px] text-zinc-500 uppercase tracking-[0.4em] block mb-2">
-          SECURITY // ACCESS_RECOVERY
-        </span>
-        <h1 className="text-2xl font-black uppercase tracking-wider mb-2">
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white border border-stone-200 p-8 sm:p-10 relative rounded-xl">
+        <h1 className="text-2xl font-bold mb-2">
           {t("recovery_title")}
         </h1>
-        <p className="text-xs text-zinc-400 uppercase tracking-wider mb-8 leading-relaxed">
+        <p className="text-xs text-stone-600 mb-8 leading-relaxed">
           {step === 1 ? t("recovery_sub") : "Enter confirmation code and choose your new password."}
         </p>
 
         {error && (
-          <div className="p-3 bg-red-950/60 border border-red-800 text-red-300 text-xs uppercase mb-6 tracking-wider">
+          <div className="p-3 bg-red-50 border border-red-300 text-red-700 text-xs mb-6 rounded-xl ">
             {typeof error === 'string' ? error : (error?.message || JSON.stringify(error))}
           </div>
         )}
 
         {info && (
-          <div className="p-3 bg-[#111111] border border-zinc-700 text-zinc-200 text-xs uppercase mb-6 tracking-wider">
+          <div className="p-3 bg-stone-100 border border-stone-200 text-stone-800 text-xs mb-6 rounded-xl ">
             {info}
           </div>
         )}
@@ -143,7 +140,7 @@ export default function ForgotPasswordPage() {
         {step === 1 && (
           <form onSubmit={handleSendCode} className="space-y-6">
             <div className="flex flex-col gap-2">
-              <label className="text-zinc-400 text-[10px] uppercase tracking-widest font-bold">
+              <label className="text-stone-600 text-xs font-bold">
                 {t("auth_email")} *
               </label>
               <input
@@ -152,16 +149,16 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="your.email@address.com"
-                className="bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-white transition-colors"
+                className="bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-900 transition-colors rounded-xl"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-white text-black py-4 uppercase text-xs font-black tracking-[0.3em] hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full bg-stone-900 text-white py-4 text-xs font-bold hover:bg-stone-700 transition-colors cursor-pointer disabled:opacity-50 rounded-xl"
             >
-              {loading ? "DISPATCHING..." : t("recovery_send_code")}
+              {loading ? "Dispatching..." : t("recovery_send_code")}
             </button>
           </form>
         )}
@@ -169,7 +166,7 @@ export default function ForgotPasswordPage() {
         {step === 2 && (
           <form onSubmit={handleResetPassword} className="space-y-6">
             <div className="flex flex-col gap-2">
-              <label className="text-zinc-500 text-[10px] uppercase tracking-widest text-center">
+              <label className="text-stone-500 text-xs text-center">
                 {t("recovery_code")} *
               </label>
               <VerificationCodeInput
@@ -179,13 +176,13 @@ export default function ForgotPasswordPage() {
                 disabled={loading}
                 hasError={Boolean(error)}
               />
-              <p className="text-[10px] text-zinc-500 text-center tracking-wider uppercase mt-1">
+              <p className="text-xs text-stone-500 text-center mt-1">
                 {loc('ⓘ Якщо лист не з\'явився у Вхідних, перевірте папку «Спам»', 'ⓘ If not in Inbox, check your "Spam" folder', 'ⓘ Если не появилось во Входящих, проверьте папку «Спам»')}
               </p>
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-zinc-500 text-[10px] uppercase tracking-widest">
+              <label className="text-stone-500 text-xs ">
                 {t("recovery_new_pwd")} *
               </label>
               <input
@@ -195,16 +192,16 @@ export default function ForgotPasswordPage() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="At least 6 characters"
-                className="bg-transparent border-b border-zinc-800 text-white p-2 text-xs outline-none focus:border-white transition-colors"
+                className="bg-transparent border-b border-stone-200 text-stone-900 p-2 text-xs outline-none focus:border-stone-900 transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-white text-black py-4 uppercase text-xs font-black tracking-[0.3em] hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full bg-stone-900 text-white py-4 text-xs font-bold hover:bg-stone-700 transition-colors cursor-pointer disabled:opacity-50 rounded-xl"
             >
-              {loading ? "COMMITTING..." : t("recovery_confirm_btn")}
+              {loading ? "Committing..." : t("recovery_confirm_btn")}
             </button>
           </form>
         )}
@@ -213,17 +210,17 @@ export default function ForgotPasswordPage() {
           <div className="space-y-6 text-center">
             <button
               onClick={() => navigate('/login')}
-              className="w-full bg-white text-black py-4 uppercase text-xs font-black tracking-[0.3em] hover:bg-zinc-200 transition-colors cursor-pointer"
+              className="w-full bg-stone-900 text-white py-4 text-xs font-bold hover:bg-stone-700 transition-colors cursor-pointer rounded-xl"
             >
               {t("nav_login")} →
             </button>
           </div>
         )}
 
-        <div className="mt-8 pt-4 border-t border-zinc-900 text-center">
+        <div className="mt-8 pt-4 border-t border-stone-200 text-center">
           <Link
             to="/login"
-            className="text-[10px] text-zinc-500 uppercase tracking-widest hover:text-white transition-colors"
+            className="text-xs text-stone-500 hover:text-stone-900 transition-colors"
           >
             {t("recovery_back_to_login")}
           </Link>

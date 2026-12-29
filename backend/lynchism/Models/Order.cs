@@ -27,6 +27,9 @@ namespace lynchism.Models
         public decimal DiscountSum { get; set; } = 0;
         public decimal TotalWeight { get; set; } = 100;
         public string? TrackingNumber { get; set; }
+        public DateTime? ShippedEmailAt { get; set; }
+        public DateTime? ArrivedEmailAt { get; set; }
+        public int StatusEmailAttempts { get; set; }
 
         public List<OrderItem> Products { get; set; } = new();
     }

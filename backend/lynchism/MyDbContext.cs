@@ -13,6 +13,8 @@ namespace lynchism
         public DbSet<CartItem> CartItems { get; set; }      
         public DbSet<Order> Orders { get; set; }            
         public DbSet<OrderItem> OrderItems { get; set; }   
-        public DbSet<PromoCode> PromoCodes { get; set; }      
+        public DbSet<PromoCode> PromoCodes { get; set; }
+        public DbSet<StockRequest> StockRequests { get; set; }
+        public DbSet<Review> Reviews { get; set; }      
     }
 }

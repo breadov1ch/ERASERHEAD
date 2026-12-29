@@ -109,10 +109,10 @@ export default function GoogleAuthButton({ onError, onSuccess, text = "signin" }
   }, [lang, text, handleCredentialResponse]);
 
   return (
-    <div className="w-full font-mono relative group overflow-hidden select-none">
+    <div className="w-full relative group overflow-hidden select-none">
       {/* 1. Наш фирменный брутальный дизайн кнопки ERASERHEAD */}
       <div
-        className={`w-full py-3.5 px-4 bg-[#141414] group-hover:bg-[#1f1f1f] border border-zinc-700 group-hover:border-zinc-300 text-white flex items-center justify-center gap-3 transition-all cursor-pointer shadow-md pointer-events-none ${
+        className={`w-full py-3.5 px-4 rounded-xl bg-white group-hover:bg-stone-100 border border-stone-200 group-hover:border-stone-400 text-stone-900 flex items-center justify-center gap-3 transition-all cursor-pointer shadow-md pointer-events-none ${
           loading ? 'opacity-50' : ''
         }`}
       >
@@ -127,7 +127,7 @@ export default function GoogleAuthButton({ onError, onSuccess, text = "signin" }
             d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
           />
           <path
-            fill="#FBBC05"
+            fill="#Fbbc05"
             d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
           />
           <path
@@ -136,12 +136,12 @@ export default function GoogleAuthButton({ onError, onSuccess, text = "signin" }
           />
         </svg>
 
-        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-200 group-hover:text-white">
+        <span className="text-[13px] font-bold text-stone-800 group-hover:text-stone-900">
           {loading
-            ? loc('ЗВ\'ЯЗОК З GOOGLE...', 'CONNECTING TO GOOGLE...', 'СВЯЗЬ С GOOGLE...')
+            ? loc('Зв\'язок з Google...', 'Connecting to google...', 'Связь с Google...')
             : text === "signup"
-            ? loc('ЗАРЕЄСТРУВАТИСЯ ЧЕРЕЗ GOOGLE', 'SIGN UP WITH GOOGLE', 'ЗАРЕГИСТРИРОВАТЬСЯ ЧЕРЕЗ GOOGLE')
-            : loc('УВІЙТИ З ДОПОМОГОЮ GOOGLE', 'CONTINUE WITH GOOGLE', 'ВОЙТИ С ПОМОЩЬЮ GOOGLE')}
+            ? loc('Зареєструватися через Google', 'Sign up with google', 'Зарегистрироваться через Google')
+            : loc('Увійти з допомогою Google', 'Continue with google', 'Войти с помощью Google')}
         </span>
       </div>
 

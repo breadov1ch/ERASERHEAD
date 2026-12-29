@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from '../i18n';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 
 export default function WelcomeModal() {
   const { hasChosenLang, setLanguage, closeLangModal, t } = useTranslation();
@@ -9,29 +10,29 @@ export default function WelcomeModal() {
   return (
     <div 
       onClick={closeLangModal}
-      className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in"
+      className="fixed inset-0 z-[9999] bg-white backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#181818] border border-zinc-700 p-8 sm:p-10 max-w-md w-full text-center relative shadow-2xl space-y-6"
+        className="bg-white border border-stone-200 p-8 sm:p-10 max-w-md w-full text-center relative space-y-6 rounded-xl"
       >
         {/* Кнопка закрытия [✕] */}
         <button
           onClick={closeLangModal}
-          className="absolute top-4 right-4 text-zinc-400 hover:text-white text-xs font-mono tracking-widest uppercase transition-colors cursor-pointer"
+          className="absolute top-4 right-4 text-stone-600 hover:text-stone-900 text-xs transition-colors cursor-pointer"
           aria-label="Close"
         >
-          [✕]
+          <XMarkIcon className="w-5 h-5" />
         </button>
 
         <div>
-          <span className="text-[10px] text-zinc-400 uppercase tracking-[0.3em] block mb-2 font-mono">
+          <span className="text-xs text-stone-600 block mb-2 ">
             LOCALE_SELECTION
           </span>
-          <h2 className="text-2xl font-black uppercase text-white tracking-widest">
+          <h2 className="text-2xl font-bold text-stone-900 ">
             ERASERHEAD
           </h2>
-          <p className="text-zinc-300 text-xs mt-3 uppercase tracking-wider leading-relaxed">
+          <p className="text-stone-700 text-xs mt-3 leading-relaxed">
             {t("lang_modal_sub")}
           </p>
         </div>
@@ -39,30 +40,30 @@ export default function WelcomeModal() {
         <div className="space-y-3">
           <button
             onClick={() => setLanguage('ua')}
-            className="w-full bg-[#111111] hover:bg-white hover:text-black border border-zinc-700 text-white py-3.5 px-4 uppercase text-xs font-bold tracking-[0.2em] transition-all cursor-pointer flex items-center justify-between"
+            className="w-full bg-stone-100 hover:bg-stone-900 hover:text-white border border-stone-200 text-stone-900 py-3.5 px-4 text-xs font-bold transition-all cursor-pointer flex items-center justify-between rounded-xl"
           >
-            <span>УКРАЇНСЬКА</span>
-            <span className="text-[10px] opacity-60 font-mono">UA</span>
+            <span>Українська</span>
+            <span className="text-xs opacity-60 ">UA</span>
           </button>
 
           <button
             onClick={() => setLanguage('ru')}
-            className="w-full bg-[#111111] hover:bg-white hover:text-black border border-zinc-700 text-white py-3.5 px-4 uppercase text-xs font-bold tracking-[0.2em] transition-all cursor-pointer flex items-center justify-between"
+            className="w-full bg-stone-100 hover:bg-stone-900 hover:text-white border border-stone-200 text-stone-900 py-3.5 px-4 text-xs font-bold transition-all cursor-pointer flex items-center justify-between rounded-xl"
           >
-            <span>РУССКИЙ</span>
-            <span className="text-[10px] opacity-60 font-mono">RU</span>
+            <span>Русский</span>
+            <span className="text-xs opacity-60 ">RU</span>
           </button>
 
           <button
             onClick={() => setLanguage('en')}
-            className="w-full bg-[#111111] hover:bg-white hover:text-black border border-zinc-700 text-white py-3.5 px-4 uppercase text-xs font-bold tracking-[0.2em] transition-all cursor-pointer flex items-center justify-between"
+            className="w-full bg-stone-100 hover:bg-stone-900 hover:text-white border border-stone-200 text-stone-900 py-3.5 px-4 text-xs font-bold transition-all cursor-pointer flex items-center justify-between rounded-xl"
           >
-            <span>ENGLISH</span>
-            <span className="text-[10px] opacity-60 font-mono">EN</span>
+            <span>English</span>
+            <span className="text-xs opacity-60 ">EN</span>
           </button>
         </div>
 
-        <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-mono">
+        <p className="text-xs text-stone-400 ">
           {t("lang_modal_footer")}
         </p>
       </div>

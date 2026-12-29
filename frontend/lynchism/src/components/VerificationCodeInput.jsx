@@ -98,20 +98,20 @@ export default function VerificationCodeInput({
               onChange={(e) => handleChange(e, idx)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
               onPaste={handlePaste}
-              className={`w-11 h-14 sm:w-14 sm:h-16 text-center font-mono text-2xl sm:text-3xl font-black rounded-none outline-none transition-all duration-200 cursor-pointer ${
-                disabled ? 'opacity-40 cursor-not-allowed bg-[#111111]' : 'bg-[#141414]'
+              className={`w-11 h-14 sm:w-14 sm:h-16 text-center text-2xl sm:text-3xl font-bold rounded-xl outline-none transition-all duration-200 cursor-pointer ${
+                disabled ? 'opacity-40 cursor-not-allowed bg-stone-100' : 'bg-white'
               } ${
                 hasError
-                  ? 'border-2 border-red-500 text-red-400 bg-red-950/20 shadow-[0_0_15px_rgba(239,68,68,0.25)]'
+                  ? 'border-2 border-red-300 text-red-700 bg-red-50 shadow-[0_0_15px_rgba(239,68,68,0.25)]'
                   : isFilled
-                  ? 'border-2 border-white text-white shadow-[0_0_15px_rgba(255,255,255,0.12)]'
-                  : 'border border-zinc-700 text-zinc-300 hover:border-zinc-400 focus:border-white focus:ring-1 focus:ring-white/40'
+                  ? 'border-2 border-stone-900 text-stone-900 shadow-[0_0_15px_rgba(255,255,255,0.12)]'
+                  : 'border border-stone-200 text-stone-700 hover:border-stone-400 focus:border-stone-900 focus:ring-1 focus:ring-stone-900/40'
               }`}
             />
 
             {/* Декоративная точка при пустом поле */}
             {!digit && (
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-zinc-700 text-lg">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-stone-300 text-lg">
                 ·
               </span>
             )}

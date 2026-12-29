@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useTranslation } from '../i18n';
+import CarrierLogo from './CarrierLogo';
+import { CheckIcon, ChevronDownIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
 export const getCarriers = (loc) => [
   {
     id: 'Nova Poshta',
     name: loc('Нова Пошта', 'Nova Post', 'Новая Почта'),
-    badge: loc('1-2 ДНІ', '1-2 DAYS', '1-2 ДНЯ'),
-    color: 'text-zinc-300 border-zinc-700 bg-zinc-900',
+    badge: loc('1-2 ДНІ', '1-2 Days', '1-2 ДНЯ'),
+    color: 'text-stone-700 border-stone-200 bg-stone-100',
     types: [
       { id: 'Warehouse', name: loc('Відділення', 'Branch / Office', 'Отделение'), time: loc('1-2 дні', '1-2 days', '1-2 дня') },
       { id: 'Postomat', name: loc('Поштомат', 'Postomat (Locker)', 'Почтомат'), time: loc('1-2 дні', '1-2 days', '1-2 дня') },
@@ -16,8 +18,8 @@ export const getCarriers = (loc) => [
   {
     id: 'Ukrposhta',
     name: loc('Укрпошта', 'Ukrposhta', 'Укрпочта'),
-    badge: loc('2-4 ДНІ', '2-4 DAYS', '2-4 ДНЯ'),
-    color: 'text-zinc-300 border-zinc-700 bg-zinc-900',
+    badge: loc('2-4 ДНІ', '2-4 Days', '2-4 ДНЯ'),
+    color: 'text-stone-700 border-stone-200 bg-stone-100',
     types: [
       { id: 'Warehouse', name: loc('Укрпошта Стандарт', 'Ukrposhta Standard', 'Укрпочта Стандарт'), time: loc('3-5 днів', '3-5 days', '3-5 дней') },
       { id: 'Express', name: loc('Укрпошта Експрес', 'Ukrposhta Express', 'Укрпочта Экспресс'), time: loc('2-3 дні', '2-3 days', '2-3 дня') },
@@ -27,8 +29,8 @@ export const getCarriers = (loc) => [
   {
     id: 'Meest',
     name: loc('Meest Пошта', 'Meest Post', 'Meest Почта'),
-    badge: loc('2-3 ДНІ', '2-3 DAYS', '2-3 ДНЯ'),
-    color: 'text-zinc-300 border-zinc-700 bg-zinc-900',
+    badge: loc('2-3 ДНІ', '2-3 Days', '2-3 ДНЯ'),
+    color: 'text-stone-700 border-stone-200 bg-stone-100',
     types: [
       { id: 'Warehouse', name: loc('Відділення / Точка видачі', 'Branch / Pickup point', 'Отделение / Точка выдачи'), time: loc('2-3 дні', '2-3 days', '2-3 дня') },
       { id: 'Postomat', name: loc('Поштомат Meest', 'Meest Postomat', 'Почтомат Meest'), time: loc('2-3 дні', '2-3 days', '2-3 дня') },
@@ -431,11 +433,11 @@ export default function DeliverySelector({
   ]);
 
   return (
-    <div className="space-y-4 font-mono text-xs">
+    <div className="space-y-4 text-xs">
 
       {/* 1. Выбор перевозчика */}
       <div>
-        <label className="text-zinc-400 uppercase tracking-[0.15em] text-[10px] mb-2 block font-bold">
+        <label className="text-stone-600 text-xs mb-2 block font-bold">
           {t("checkout_select_carrier")}
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -452,21 +454,24 @@ export default function DeliverySelector({
                   setBranchSearch('');
                   setIsManualBranch(false);
                 }}
-                className={`p-3 text-left border transition-all cursor-pointer font-mono ${
+                className={`p-3 text-left border transition-all cursor-pointer ${
                   isSelected 
-                    ? 'border-white bg-[#1e1e1e] text-white shadow-md' 
-                    : 'border-zinc-800 bg-[#111111] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                    ? 'border-stone-900 bg-white ring-1 ring-stone-900 text-stone-900 shadow-md' 
+                    : 'border-stone-200 bg-stone-100 text-stone-600 hover:border-stone-200 hover:text-stone-800'
                 }`}
               >
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-xs uppercase tracking-wider text-white">
-                    {carrier.name}
-                  </span>
-                  {!hasPreOrder && (
-                    <span className={`text-[9px] px-1.5 py-0.5 border font-bold uppercase ${carrier.color}`}>
-                      {carrier.badge}
+                <div className="flex items-center gap-2.5">
+                  <CarrierLogo carrier={carrier.id} className="w-8 h-8" />
+                  <span className="min-w-0">
+                    <span className="block font-bold text-xs text-stone-900">
+                      {carrier.name}
                     </span>
-                  )}
+                    {!hasPreOrder && (
+                      <span className="block text-xs text-stone-500">
+                        {carrier.badge}
+                      </span>
+                    )}
+                  </span>
                 </div>
               </button>
             );
@@ -476,10 +481,10 @@ export default function DeliverySelector({
 
       {/* 2. Тип доставки перевозчика */}
       <div>
-        <label className="text-zinc-400 uppercase tracking-[0.15em] text-[10px] mb-2 block font-bold">
+        <label className="text-stone-600 text-xs mb-2 block font-bold">
           {t("checkout_delivery_format")}
         </label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 ">
           {currentCarrierObj.types.map(tObj => {
             const isSelected = deliveryType === tObj.id;
             return (
@@ -494,13 +499,13 @@ export default function DeliverySelector({
                 }}
                 className={`p-2.5 border text-left cursor-pointer transition-all ${
                   isSelected 
-                    ? 'border-zinc-300 bg-zinc-900 text-white font-bold' 
-                    : 'border-zinc-800 bg-[#111] text-zinc-400 hover:border-zinc-700'
+                    ? 'border-stone-400 bg-stone-100 text-stone-900 font-bold' 
+                    : 'border-stone-200 bg-stone-100 text-stone-600 hover:border-stone-200'
                 }`}
               >
-                <div className="text-xs uppercase">{tObj.name}</div>
+                <div className="text-xs ">{tObj.name}</div>
                 {!hasPreOrder && (
-                  <div className="text-[10px] text-zinc-400 mt-0.5 font-normal">
+                  <div className="text-xs text-stone-600 mt-0.5 font-normal">
                     {tObj.time}
                   </div>
                 )}
@@ -515,9 +520,9 @@ export default function DeliverySelector({
         
         {/* Город */}
         <div className="relative" ref={cityDropdownRef}>
-          <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px] mb-1 flex justify-between items-center">
+          <label className="text-stone-500 text-xs mb-1 flex justify-between items-center">
             <span>{t("checkout_city_label")}</span>
-            {isCityLoading && <span className="text-zinc-400 lowercase animate-pulse text-[9px]">{loc('пошук міста...', 'searching city...', 'поиск города...')}</span>}
+            {isCityLoading && <span className="text-stone-600 lowercase animate-pulse text-xs">{loc('пошук міста...', 'searching city...', 'поиск города...')}</span>}
           </label>
           <div className="relative">
             <input
@@ -526,7 +531,7 @@ export default function DeliverySelector({
               onChange={handleCityInputChange}
               onFocus={() => setIsCityDropdownOpen(true)}
               placeholder={t("checkout_city_placeholder")}
-              className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300 transition-colors"
+              className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 transition-colors rounded-xl"
               required
             />
             {cityInput && (
@@ -538,34 +543,34 @@ export default function DeliverySelector({
                   setCitySuggestions([]);
                   setIsCityDropdownOpen(true);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white text-xs px-1"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-900 text-xs px-1"
                 title={loc('Очистити', 'Clear', 'Очистить')}
               >
-                ✕
+                <XMarkIcon className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {/* Выпадающий список городов */}
           {isCityDropdownOpen && (
-            <div className="absolute left-0 right-0 top-full mt-1 bg-[#141414] border border-zinc-700 shadow-2xl z-50 max-h-64 overflow-y-auto font-mono text-xs divide-y divide-zinc-800/80">
+            <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-stone-200 z-50 max-h-64 overflow-y-auto text-xs divide-y divide-stone-200/80">
               {citySuggestions.length > 0 ? (
                 citySuggestions.map((item, idx) => (
                   <button
                     key={item.Ref || idx}
                     type="button"
                     onClick={() => handleSelectCity(item)}
-                    className="w-full text-left p-2.5 hover:bg-zinc-800 text-zinc-200 hover:text-white transition-colors cursor-pointer flex flex-col"
+                    className="w-full text-left p-2.5 hover:bg-stone-100 text-stone-800 hover:text-stone-900 transition-colors cursor-pointer flex flex-col"
                   >
-                    <span className="font-bold text-white">{item.MainDescription || item.Present}</span>
+                    <span className="font-bold text-stone-900">{item.MainDescription || item.Present}</span>
                     {item.Present && item.Present !== item.MainDescription && (
-                      <span className="text-[10px] text-zinc-400">{item.Present}</span>
+                      <span className="text-xs text-stone-600">{item.Present}</span>
                     )}
                   </button>
                 ))
               ) : (
                 <div className="p-2.5">
-                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2 font-bold">
+                  <div className="text-xs text-stone-500 mb-2 font-bold">
                     {t("checkout_popular_cities")}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -574,7 +579,7 @@ export default function DeliverySelector({
                         key={c}
                         type="button"
                         onClick={() => handleSelectCity({ MainDescription: c, Present: c, Ref: '' })}
-                        className="px-2 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-500 text-zinc-300 hover:text-white text-[11px] cursor-pointer"
+                        className="px-2 py-1 bg-stone-100 border border-stone-200 hover:border-stone-400 text-stone-700 hover:text-stone-900 text-[13px] cursor-pointer rounded-xl"
                       >
                         {c}
                       </button>
@@ -588,16 +593,16 @@ export default function DeliverySelector({
 
         {/* ВАРИАНТ А: КУРЬЕР НА АДРЕС (3 ИНПУТА: УЛИЦА С АВТОПОИСКОМ, ДОМ, КВАРТИРА) */}
         {deliveryType === 'Courier' ? (
-          <div className="p-3.5 bg-[#141414] border border-zinc-700 space-y-3 font-mono">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-white block">
+          <div className="p-3.5 bg-white border border-stone-200 space-y-3 rounded-xl ">
+            <span className="text-[13px] font-bold text-stone-900 block">
               {loc('Адреса кур\'єрської доставки', 'Courier Delivery Address', 'Адрес курьерской доставки')}
             </span>
 
             {/* Улица с живым автодополнением */}
             <div className="relative" ref={streetDropdownRef}>
-              <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px] mb-1 flex justify-between items-center">
+              <label className="text-stone-500 text-xs mb-1 flex justify-between items-center">
                 <span>{loc('Вулиця *', 'Street *', 'Улица *')}</span>
-                {isStreetLoading && <span className="text-zinc-400 text-[9px] animate-pulse lowercase">{loc('пошук вулиць...', 'searching streets...', 'поиск улиц...')}</span>}
+                {isStreetLoading && <span className="text-stone-600 text-xs animate-pulse lowercase">{loc('пошук вулиць...', 'searching streets...', 'поиск улиц...')}</span>}
               </label>
               <input
                 type="text"
@@ -605,12 +610,12 @@ export default function DeliverySelector({
                 onChange={handleStreetInputChange}
                 onFocus={() => { if (streetSuggestions.length > 0) setIsStreetDropdownOpen(true); }}
                 placeholder={loc('Введіть назву вулиці (напр. Воскресенська, Шевченка)...', 'Street name...', 'Название улицы...')}
-                className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300"
+                className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 rounded-xl"
                 required
               />
 
               {isStreetDropdownOpen && streetSuggestions.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-[#141414] border border-zinc-700 shadow-2xl z-50 max-h-56 overflow-y-auto divide-y divide-zinc-800 font-mono text-xs">
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-stone-200 z-50 max-h-56 overflow-y-auto divide-y divide-stone-200 text-xs">
                   {streetSuggestions.map((st, idx) => {
                     const stName = st.SettlementStreetDescription || st.Present;
                     return (
@@ -618,11 +623,11 @@ export default function DeliverySelector({
                         key={st.SettlementStreetRef || idx}
                         type="button"
                         onClick={() => handleSelectStreet(st)}
-                        className="w-full text-left p-2.5 hover:bg-zinc-800 text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                        className="w-full text-left p-2.5 hover:bg-stone-100 text-stone-800 hover:text-stone-900 transition-colors cursor-pointer"
                       >
-                        <span className="font-bold text-white">{stName}</span>
+                        <span className="font-bold text-stone-900">{stName}</span>
                         {st.Present && st.Present !== stName && (
-                          <span className="text-[10px] text-zinc-400 block">{st.Present}</span>
+                          <span className="text-xs text-stone-600 block">{st.Present}</span>
                         )}
                       </button>
                     );
@@ -634,7 +639,7 @@ export default function DeliverySelector({
             {/* Дом и Квартира */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px] mb-1 block">
+                <label className="text-stone-500 text-xs mb-1 block">
                   {loc('Будинок *', 'Building / House *', 'Дом *')}
                 </label>
                 <input
@@ -642,13 +647,13 @@ export default function DeliverySelector({
                   value={courierHouse}
                   onChange={(e) => setCourierHouse(e.target.value)}
                   placeholder={loc("напр. 15, 24А", "e.g. 15, 24A", "напр. 15, 24А")}
-                  className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300"
+                  className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 rounded-xl"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px] mb-1 block">
+                <label className="text-stone-500 text-xs mb-1 block">
                   {loc('Квартира / Офіс', 'Apt / Suite (optional)', 'Квартира / Офис')}
                 </label>
                 <input
@@ -656,15 +661,15 @@ export default function DeliverySelector({
                   value={courierApartment}
                   onChange={(e) => setCourierApartment(e.target.value)}
                   placeholder={loc("напр. 42", "e.g. 42", "напр. 42")}
-                  className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300"
+                  className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 rounded-xl"
                 />
               </div>
             </div>
           </div>
         ) : selectedCarrier !== 'Nova Poshta' ? (
           /* ВАРИАНТ Б: ДЛЯ УКРПОЧТЫ И MEEST — ПРЯМОЙ ВВОД ОТДЕЛЕНИЯ / ИНДЕКСА / ПОШТОМАТА */
-          <div className="p-3.5 bg-[#141414] border border-zinc-700 space-y-2 font-mono">
-            <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px] block">
+          <div className="p-3.5 bg-white border border-stone-200 space-y-2 rounded-xl ">
+            <label className="text-stone-500 text-xs block">
               {selectedCarrier === 'Ukrposhta'
                 ? loc('Номер відділення або 5-значний поштовий індекс *', 'Branch number or 5-digit postal code *', 'Номер отделения или 5-значный почтовый индекс *')
                 : loc('Номер відділення, поштомату або адреса точки видачі *', 'Meest branch / postomat # or address *', 'Номер отделения, почтомата или адрес точки выдачи *')}
@@ -678,20 +683,20 @@ export default function DeliverySelector({
                   ? loc('напр. Відділення №5 (індекс 49005) або просп. Гагаріна, 28...', 'e.g. Branch #5 (index 49005) or address...', 'напр. Отделение №5 (индекс 49005) или просп. Гагарина, 28...')
                   : loc('напр. Відділення №12 (ТЦ Караван) або Поштомат №201...', 'e.g. Branch #12 or Postomat #201...', 'напр. Отделение №12 (ТЦ Караван) или Почтомат №201...')
               }
-              className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300 transition-colors"
+              className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 transition-colors rounded-xl"
               required
             />
-            <p className="text-[10px] text-zinc-500 leading-relaxed">
+            <p className="text-xs text-stone-500 leading-relaxed">
               {selectedCarrier === 'Ukrposhta'
                 ? loc(
-                    '💡 Вкажіть зручне для вас відділення Укрпошти, 5-значний поштовий індекс або адресу для отримання посилки.',
-                    '💡 Enter your local Ukrposhta branch #, 5-digit postal code or street address.',
-                    '💡 Укажите удобное отделение Укрпочты, 5-значный почтовый индекс или адрес для получения посылки.'
+                    'Вкажіть зручне для вас відділення Укрпошти, 5-значний поштовий індекс або адресу для отримання посилки.',
+                    'Enter your local Ukrposhta branch #, 5-digit postal code or street address.',
+                    'Укажите удобное отделение Укрпочты, 5-значный почтовый индекс или адрес для получения посылки.'
                   )
                 : loc(
-                    '💡 Вкажіть номер відділення Meest, поштомату або адресу точки видачі.',
-                    '💡 Enter your Meest branch #, postomat # or pickup location.',
-                    '💡 Укажите номер отделения Meest, почтомата или адрес точки выдачи.'
+                    'Вкажіть номер відділення Meest, поштомату або адресу точки видачі.',
+                    'Enter your Meest branch #, postomat # or pickup location.',
+                    'Укажите номер отделения Meest, почтомата или адрес точки выдачи.'
                   )}
             </p>
           </div>
@@ -699,7 +704,7 @@ export default function DeliverySelector({
           /* ВАРИАНТ В: ДЛЯ НОВОЙ ПОЧТЫ — ВЫБОР ОТДЕЛЕНИЯ ИЛИ ПОШТОМАТА ЧЕРЕЗ API НОВОЙ ПОЧТЫ */
           <div className="relative" ref={branchDropdownRef}>
             <div className="flex justify-between items-center mb-1">
-              <label className="text-zinc-500 uppercase tracking-[0.15em] text-[10px]">
+              <label className="text-stone-500 text-xs">
                 {deliveryType === 'Postomat' ? t("checkout_postomat_label") : t("checkout_branch_label")}
               </label>
             </div>
@@ -712,26 +717,26 @@ export default function DeliverySelector({
                         setIsBranchDropdownOpen(!isBranchDropdownOpen);
                         setBranchSearch('');
                       }}
-                      className="p-2.5 bg-[#141414] border border-zinc-600 flex justify-between items-center gap-2 font-mono cursor-pointer hover:border-zinc-400 transition-colors"
+                      className="p-2.5 bg-white border border-stone-200 flex justify-between items-center gap-2 cursor-pointer hover:border-stone-400 transition-colors rounded-xl"
                     >
-                      <div className="text-xs text-white leading-snug break-words">
-                        <span className="text-emerald-400 font-bold mr-1.5">✓</span>
+                      <div className="text-xs text-stone-900 leading-snug break-words">
+                        <CheckIcon className="inline w-4 h-4 text-emerald-700 mr-1.5" />
                         {typeof selectedBranch === 'string' ? selectedBranch : getBranchDescription(selectedBranch)}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] uppercase text-zinc-400 hover:text-white tracking-wider underline">
+                        <span className="text-xs text-stone-600 hover:text-stone-900 underline">
                           {t("checkout_change_btn")}
                         </span>
-                        <span className="text-zinc-400 text-xs">
-                          {isBranchDropdownOpen ? '▲' : '▼'}
+                        <span className="text-stone-600 text-xs">
+                          <ChevronDownIcon className={`w-4 h-4 transition-transform ${isBranchDropdownOpen ? 'rotate-180' : ''}`} />
                         </span>
                       </div>
                     </div>
 
                     {/* Подсветка закрытых поштоматов (лайфхак: только для жителей) */}
                     {isSelectedRestricted && (
-                      <div className="p-2.5 bg-amber-950/20 border border-amber-600/50 text-[11px] text-amber-300 font-mono flex items-start gap-2">
-                        <span>⚠️</span>
+                      <div className="p-2.5 bg-amber-50 border border-amber-300 text-[13px] text-amber-700 flex items-start gap-2 rounded-xl">
+                        <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
                         <span>
                           {loc(
                             'Увага: цей пункт розташований на закритій території (у під\'їзді або ЖК). Переконайтеся, що ви маєте доступ для отримання.',
@@ -754,29 +759,29 @@ export default function DeliverySelector({
                           ? t("checkout_postomat_search_placeholder")
                           : t("checkout_branch_search_placeholder")
                       }
-                      className="w-full font-mono bg-[#111111] border border-zinc-700 text-white p-2.5 text-xs outline-none focus:border-zinc-300 transition-colors pr-8"
+                      className="w-full bg-stone-100 border border-stone-200 text-stone-900 p-2.5 text-xs outline-none focus:border-stone-400 transition-colors pr-8 rounded-xl"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setIsBranchDropdownOpen(!isBranchDropdownOpen)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-600 hover:text-stone-900 text-xs cursor-pointer"
                     >
-                      ▼
+                      <ChevronDownIcon className="w-4 h-4" />
                     </button>
                   </div>
                 )}
 
                 {/* Выпадающий список реальных отделений с автодополнением */}
                 {isBranchDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-[#141414] border border-zinc-700 shadow-2xl z-50 max-h-72 overflow-y-auto font-mono text-xs divide-y divide-zinc-800/80">
-                    <div className="p-2 bg-[#0e0e0e] sticky top-0 border-b border-zinc-800 z-10">
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-stone-200 z-50 max-h-72 overflow-y-auto text-xs divide-y divide-stone-200/80">
+                    <div className="p-2 bg-stone-100 sticky top-0 border-b border-stone-200 z-10">
                       <input
                         type="text"
                         value={branchSearch}
                         onChange={handleBranchSearchChange}
                         placeholder={loc('Пошук за номером, вулицею чи індексом...', 'Search by #, street or postal code...', 'Поиск по номеру, улице или индексу...')}
-                        className="w-full bg-[#181818] border border-zinc-700 text-white p-2 text-xs outline-none focus:border-zinc-400 font-mono"
+                        className="w-full bg-white border border-stone-200 text-stone-900 p-2 text-xs outline-none focus:border-stone-400 rounded-xl "
                         autoFocus
                       />
                     </div>
@@ -796,21 +801,21 @@ export default function DeliverySelector({
                             onClick={() => handleSelectBranch(desc)}
                             className={`w-full text-left p-2.5 transition-colors cursor-pointer flex flex-col ${
                               isCurrent 
-                                ? 'bg-zinc-800 text-white font-bold' 
-                                : 'hover:bg-zinc-800/70 text-zinc-300 hover:text-white'
+                                ? 'bg-stone-100 text-stone-900 font-bold' 
+                                : 'hover:bg-stone-100/70 text-stone-700 hover:text-stone-900'
                             }`}
                           >
                             <span className="leading-snug">{desc}</span>
                             {restricted && (
-                              <span className="text-[9px] font-bold text-amber-300 bg-amber-950/40 border border-amber-600/60 px-1.5 py-0.5 inline-block mt-1 w-fit">
-                                ⚠️ {loc('ТІЛЬКИ ДЛЯ МЕШКАНЦІВ / ЗАКРИТА ТЕРИТОРІЯ', 'RESIDENTS ONLY / RESTRICTED ACCESS', 'ТОЛЬКО ДЛЯ ЖИТЕЛЕЙ / ЗАКРЫТАЯ ТЕРРИТОРИЯ')}
+                              <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-300 px-1.5 py-0.5 inline-block mt-1 w-fit rounded-xl">
+                                {loc('Тільки для мешканців / закрита територія', 'Residents only / restricted access', 'Только для жителей / закрытая территория')}
                               </span>
                             )}
                           </button>
                         );
                       })
                     ) : (
-                      <div className="p-4 text-center text-zinc-500 font-mono text-xs">
+                      <div className="p-4 text-center text-stone-500 text-xs">
                         {isBranchLoading 
                           ? loc('Завантаження списку відділень...', 'Loading branches...', 'Загрузка списка отделений...') 
                           : loc('Відділень не знайдено за цим запитом.', 'No branches found for this query.', 'Отделений не найдено по этому запросу.')}

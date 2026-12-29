@@ -1,15 +1,135 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Sofia+Sans+Extra+Condensed:wght@900&display=swap');
 
 @tailwind base;
 @tailwind components;
+/* Мягкие углы там, где класс не задан явно */
+@layer base {
+  button, input, select, textarea {
+    border-radius: 0.75rem;
+  }
+}
+
+@layer base {
+  input.border-b {
+    border-radius: 0;
+  }
+}
+
 @tailwind utilities;
+
+/* Появление блоков при прокрутке. После показа transform: none, чтобы не ломать fixed внутри */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Смена страницы: только прозрачность и без fill-mode, иначе модалки окажутся под шапкой */
+.page-enter {
+  animation: fadeIn 0.35s ease-out;
+}
+
+/* Заголовок на главной выходит по очереди */
+.rise {
+  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes deckProgress { from { width: 0; } to { width: 100%; } }
+.deck-progress {
+  animation: deckProgress linear both;
+}
+
+/* ластик на странице оплаты моргает */
+@keyframes eraserBlink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
+.eraser-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eraserBlink 4s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eraser-blink { animation: none; }
+}
+
+@keyframes pop {
+  40% { transform: scale(1.12); }
+}
+/* :where — чтобы не перебивать flex/absolute у самого элемента */
+:where(.animate-pop) {
+  display: inline-block;
+}
+.animate-pop {
+  animation: pop 0.25s ease;
+}
+
+body {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Темы. .theme-light возвращает светлые значения внутри тёмной страницы (админка) */
+:root,
+.theme-light {
+  color-scheme: light;
+  --c-white: 255 255 255;
+  --c-stone-50: 250 250 249;
+  --c-stone-100: 245 245 244;
+  --c-stone-200: 231 229 228;
+  --c-stone-300: 214 211 209;
+  --c-stone-400: 168 162 158;
+  --c-stone-500: 120 113 108;
+  --c-stone-600: 87 83 78;
+  --c-stone-700: 68 64 60;
+  --c-stone-800: 41 37 36;
+  --c-stone-900: 28 25 23;
+}
+:root.dark {
+  color-scheme: dark;
+  --c-white: 29 26 24;
+  --c-stone-50: 20 18 17;
+  --c-stone-100: 39 35 33;
+  --c-stone-200: 56 51 47;
+  --c-stone-300: 80 74 69;
+  --c-stone-400: 125 118 112;
+  --c-stone-500: 161 154 148;
+  --c-stone-600: 187 181 175;
+  --c-stone-700: 214 209 205;
+  --c-stone-800: 231 229 228;
+  --c-stone-900: 250 250 249;
+}
+.theme-light {
+  color: rgb(var(--c-stone-900));
+}
+.dark .text-red-700\/90 { color: rgb(248 113 113); }
+.dark .bg-emerald-50 { background-color: rgb(6 78 59 / 0.3); }
+.dark .text-emerald-700,
+.dark .text-emerald-800 { color: rgb(110 231 183); }
+.dark .border-emerald-300 { border-color: rgb(110 231 183 / 0.35); }
+.dark .bg-red-50 { background-color: rgb(127 29 29 / 0.3); }
+.dark .text-red-700,
+.dark .text-red-800 { color: rgb(252 165 165); }
+.dark .border-red-300 { border-color: rgb(252 165 165 / 0.35); }
+.dark .bg-amber-50 { background-color: rgb(120 53 15 / 0.3); }
+.dark .text-amber-700,
+.dark .text-amber-800 { color: rgb(252 211 77); }
+.dark .border-amber-300 { border-color: rgb(252 211 77 / 0.35); }
+.dark .bg-sky-50 { background-color: rgb(12 74 110 / 0.3); }
+.dark .text-sky-700,
+.dark .text-sky-800 { color: rgb(125 211 252); }
+.dark .border-sky-300 { border-color: rgb(125 211 252 / 0.35); }
+
+.MuiSlider-thumb {
+  border-radius: 9999px !important;
+}
 
 /* Индустриальный эстетичный серо-черный стиль: отличный контраст для любых мониторов */
 html, body {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
-  background-color: #131313;
-  color: #ededed;
+  background-color: rgb(var(--c-stone-50));
+  color: rgb(var(--c-stone-900));
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow-x: clip !important;
   max-width: 100vw !important;
@@ -138,8 +258,8 @@ html {
 
 .product-card-interactive:hover {
   transform: translateY(-3px);
-  border-color: #71717a !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 15px rgba(255, 255, 255, 0.05);
+  border-color: #a8a29e !important;
+  box-shadow: 0 10px 25px -10px rgba(28, 25, 23, 0.2);
 }
 
 .product-card-interactive:active {
@@ -152,11 +272,11 @@ button, a {
 }
 
 .btn-press {
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  transition: scale 0.12s ease, opacity 0.12s ease;
 }
 
 .btn-press:active {
-  transform: scale(0.96);
+  scale: 0.96;
   opacity: 0.9;
 }
 
@@ -204,4 +324,79 @@ button, a {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Видимый фокус для навигации с клавиатуры */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid rgb(var(--c-stone-900));
+  outline-offset: 2px;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Панель фильтров: на телефоне выезжает снизу, на компьютере справа */
+@keyframes drawerUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes drawerLeft { from { transform: translateX(100%); } to { transform: none; } }
+.drawer-in { animation: drawerUp 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (min-width: 640px) { .drawer-in { animation-name: drawerLeft; } }
+@media (prefers-reduced-motion: reduce) { .drawer-in { animation: none; } }
+
+.MuiSlider-thumb { box-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
+
+
+/* ===== Настроение: плакатный шрифт, помехи ===== */
+.poster {
+  font-family: 'Sofia Sans Extra Condensed', 'Inter', sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.95;
+}
+
+/* помехи на логотипе при наведении */
+.glitch:hover, .glitch:focus-visible {
+  animation: glitch 0.45s steps(1) 1;
+}
+@keyframes glitch {
+  0% { text-shadow: 3px 0 #dc2626, -3px 0 #22d3ee; transform: translateX(-2px); }
+  20% { text-shadow: -4px 0 #dc2626, 4px 0 #22d3ee; transform: translateX(3px) skewX(-8deg); }
+  40% { text-shadow: 2px 1px #dc2626, -2px -1px #22d3ee; transform: translateX(-1px); clip-path: inset(30% 0 25% 0); }
+  60% { text-shadow: -2px 0 #dc2626, 2px 0 #22d3ee; transform: skewX(6deg); clip-path: none; }
+  80%, 100% { text-shadow: none; transform: none; }
+}
+
+/* под открытым поиском ничего не двигается — иначе на слабых компьютерах он тормозит */
+.search-open :is(.animate-marquee-smooth, .deck-progress, .animate-pulse) {
+  animation-play-state: paused;
+}
+
+/* поля с чертой снизу: вместо рамки вокруг при фокусе утолщается сама черта */
+input.border-b:focus-visible {
+  outline: none;
+  box-shadow: 0 1px 0 0 rgb(var(--c-stone-900));
+}
+
+/* поле поиска по названию */
+.search-field {
+  border: 1px solid rgb(var(--c-stone-300));
+  border-radius: 0.75rem;
+  background: rgb(var(--c-stone-100));
+}
+.search-field:focus-within {
+  border-color: rgb(var(--c-stone-900));
+  box-shadow: 0 0 0 1px rgb(var(--c-stone-900));
+}
+.search-field input::placeholder {
+  text-indent: 4px; /* иначе мигающий курсор налезает на первую букву подсказки */
 }

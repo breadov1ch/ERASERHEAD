@@ -65,6 +65,17 @@ namespace lynchism.Controllers
             return Ok(await _productService.UpdateStock(productId, sizes));
         }
 
+        public record StockAdjustment(string Size, int Delta);
+
+        [Authorize(Roles = "Admin,Staff,Manager")]
+        [HttpPost("adjust_stock/{productId}")]
+        public async Task<ActionResult> AdjustStock(int productId, [FromBody] StockAdjustment change)
+        {
+            var quantity = await _productService.AdjustStock(productId, change.Size, change.Delta);
+            if (quantity == null) return NotFound("Размер не найден");
+            return Ok(new { quantity });
+        }
+
         [Authorize(Roles = "Admin")]
         [HttpDelete("clear-everything")]
         public async Task<ActionResult> ClearAll()

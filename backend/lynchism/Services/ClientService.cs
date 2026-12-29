@@ -125,10 +125,20 @@ namespace lynchism.Services
             return await _context.SaveChangesAsync() > 0;
         }
 
+        public async Task ClearResetCode(string email)
+        {
+            var client = await GetClientByEmail(email);
+            if (client?.ResetCode == null) return;
+
+            client.ResetCode = null;
+            client.ResetCodeExpiry = null;
+            await _context.SaveChangesAsync();
+        }
+
         public async Task<(bool success, string error)> ResetPasswordWithCode(string email, string code, string newPassword)
         {
             var client = await GetClientByEmail(email);
-            if (client == null) return (false, "Account with this email does not exist");
+            if (client == null) return (false, "Invalid recovery code");
 
             if (string.IsNullOrWhiteSpace(client.ResetCode) || client.ResetCode != code.Trim())
             {

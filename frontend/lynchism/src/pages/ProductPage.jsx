@@ -10,8 +10,17 @@ import { useTranslation } from '../i18n';
 import { useCurrency } from '../currency';
 import { API_URL } from '../config';
 import { sortSizesDesc } from '../sizeUtils';
+import { isSoldOut } from '../useProducts';
+import TrustBadges from '../components/TrustBadges';
+import { ArrowsPointingOutIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ShareIcon } from '@heroicons/react/24/outline';
+import NotifyStock from '../components/NotifyStock';
+import Reviews from '../components/Reviews';
+import RelatedProducts from '../components/RelatedProducts';
+import StickyBuyBar from '../components/StickyBuyBar';
+import { CheckIcon, ClockIcon, HeartIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { HeartIcon as HeartIconSolid } from '@heroicons/react/24/solid';
 
-const PLACEHOLDER_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" fill="%23111111"><rect width="600" height="800" fill="%23111111"/><line x1="0" y1="0" x2="600" y2="800" stroke="%23222222" stroke-width="1"/><line x1="600" y1="0" x2="0" y2="800" stroke="%23222222" stroke-width="1"/><rect x="150" y="375" width="300" height="50" fill="%23161616" stroke="%23333333"/><text x="300" y="406" font-family="monospace" font-size="13" fill="%23888888" font-weight="bold" text-anchor="middle" letter-spacing="4">ERASERHEAD ARCHIVE</text></svg>`;
+const PLACEHOLDER_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" fill="%23111111"><rect width="600" height="800" fill="%23111111"/><line x1="0" y1="0" x2="600" y2="800" stroke="%23222222" stroke-width="1"/><line x1="600" y1="0" x2="0" y2="800" stroke="%23222222" stroke-width="1"/><rect x="150" y="375" width="300" height="50" fill="%23161616" stroke="%23333333"/><text x="300" y="406" font-family="monospace" font-size="13" fill="%23888888" font-weight="bold" text-anchor="middle" letter-spacing="4">ERASERHEAD archive</text></svg>`;
 
 export default function ProductPage({ updateCart }) {
   const { id } = useParams();
@@ -32,6 +41,8 @@ export default function ProductPage({ updateCart }) {
   const [isSaved, setIsSaved] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const buyButtonsRef = useRef(null);
+  const sizeBlockRef = useRef(null);
 
   const { t, lang, loc } = useTranslation();
 
@@ -39,7 +50,7 @@ export default function ProductPage({ updateCart }) {
     playClickSound();
     const shareUrl = window.location.href;
     const shareTitle = product?.name || "ERASERHEAD";
-    const shareText = `${product?.name || "ERASERHEAD"} — ${formatPrice(product?.price || 0)} // ERASERHEAD ARCHIVE`;
+    const shareText = `${product?.name || "ERASERHEAD"} — ${formatPrice(product?.price || 0)} · ERASERHEAD archive`;
 
     if (navigator.share) {
       try {
@@ -48,7 +59,7 @@ export default function ProductPage({ updateCart }) {
           text: shareText,
           url: shareUrl
         });
-        triggerToast(loc("Поділилися товаром ✓", "Product link shared ✓", "Поделились товаром ✓"));
+        triggerToast(loc("Поділилися товаром", "Product link shared", "Поделились товаром"));
         return;
       } catch (err) {
         // Fallback to share modal if cancelled or error
@@ -58,7 +69,7 @@ export default function ProductPage({ updateCart }) {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      triggerToast(loc("Посилання скопійовано ✓", "Link copied to clipboard ✓", "Ссылка скопирована ✓"));
+      triggerToast(loc("Посилання скопійовано", "Link copied to clipboard", "Ссылка скопирована"));
       setTimeout(() => setCopiedLink(false), 3000);
       return;
     } catch (e) {
@@ -71,6 +82,9 @@ export default function ProductPage({ updateCart }) {
   useEffect(() => {
     setLoading(true);
     setNotFound(false);
+    setSelectedSize("");
+    setSelectedColor("");
+    setSizeError(false);
     fetch(`${API_URL}/Product/${id}`)
       .then(res => {
         if (!res.ok) throw new Error("Product not found");
@@ -85,17 +99,12 @@ export default function ProductPage({ updateCart }) {
         setActiveImageIndex(0);
         setIsSaved(isInWishlist(id));
 
-        // Если перешли с конкретным размером — выбираем его
-        if (querySize) {
-          setSelectedSize(querySize);
-        } else if (data?.sizes && data.sizes.length === 1) {
-          setSelectedSize(data.sizes[0].size);
-        } else if (data?.sizes) {
-          const inStock = data.sizes.filter(s => (s.quantity || 0) > 0);
-          if (inStock.length === 1) {
-            setSelectedSize(inStock[0].size);
-          }
-        }
+        // Предвыбор размера: только из тех, что реально можно купить
+        const sizes = data.sizes?.length ? data.sizes : [{ size: "ONE SIZE", quantity: 1 }];
+        const available = sizes.filter(s => data.isPreOrder || (s.quantity || 0) > 0);
+        const preselected = available.find(s => s.size === querySize)
+          || (available.length === 1 ? available[0] : null);
+        if (preselected) setSelectedSize(preselected.size);
 
         // Автоматически выбираем первую расцветку, если у товара есть цвета
         if (data?.colorsJson) {
@@ -341,6 +350,7 @@ export default function ProductPage({ updateCart }) {
     if (e && e.preventDefault) e.preventDefault();
     if (!selectedSize) {
       setSizeError(true);
+      sizeBlockRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       triggerToast(t("product_select_size_warn"));
       return;
     }
@@ -424,6 +434,11 @@ export default function ProductPage({ updateCart }) {
       }
 
       if (!response.ok) {
+        // Отказ по остатку нельзя обходить гостевой корзиной
+        if (response.status === 400) {
+          triggerToast(t("cart_stock_limit_reached"));
+          return;
+        }
         fallbackGuestAdd();
         return;
       }
@@ -436,41 +451,11 @@ export default function ProductPage({ updateCart }) {
     }
   };
 
-  // КРАСИВЫЙ БРУТАЛЬНЫЙ ЛОАДЕР ERASERHEAD ПРИ ВХОДЕ В ТОВАР
   if (loading) {
     return (
-      <div className="bg-[#111111] min-h-[85vh] flex flex-col items-center justify-center font-mono text-white px-4 relative overflow-hidden select-none animate-fade-in">
-        {/* Деликатная сетка чертежей */}
-        <div className="absolute inset-0 bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:28px_28px] opacity-25 pointer-events-none"></div>
-
-        <div className="relative z-10 flex flex-col items-center text-center space-y-6 max-w-md w-full">
-          {/* Верхний статус системы */}
-          <div className="flex items-center gap-2 text-[10px] text-zinc-500 tracking-[0.28em] uppercase">
-            <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping"></span>
-            <span>SYSTEM // APPAREL LAB</span>
-          </div>
-
-          {/* Бренд с эффектом сияния */}
-          <div className="space-y-1.5">
-            <h1 className="text-3xl sm:text-5xl font-black uppercase tracking-[0.25em] sm:tracking-[0.32em] text-white font-mono animate-glitch-pulse">
-              ERASERHEAD
-            </h1>
-            <p className="text-[10px] sm:text-[11px] text-zinc-400 tracking-[0.3em] uppercase">
-              ARCHIVE // SPEC #{id}
-            </p>
-          </div>
-
-          {/* Индустриальный прогресс-бар */}
-          <div className="w-56 sm:w-72 h-1 bg-zinc-900 border border-zinc-800 relative overflow-hidden shadow-inner">
-            <div className="absolute inset-y-0 bg-white animate-eraserhead-scan"></div>
-          </div>
-
-          {/* Нижний терминал */}
-          <div className="flex items-center justify-between w-56 sm:w-72 text-[9px] sm:text-[10px] text-zinc-500 uppercase tracking-widest font-mono">
-            <span>DISPATCH // DNIPRO</span>
-            <span className="animate-pulse text-zinc-300">LOADING...</span>
-          </div>
-        </div>
+      <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
+        <span className="w-9 h-9 rounded-full border-4 border-stone-200 border-t-stone-900 animate-spin" />
+        <p className="text-sm text-stone-500">{loc("Завантажуємо…", "Loading…", "Загружаем…")}</p>
       </div>
     );
   }
@@ -478,51 +463,127 @@ export default function ProductPage({ updateCart }) {
   // ЕСЛИ ТОВАР НЕ НАЙДЕН
   if (notFound || !product) {
     return (
-      <div className="bg-[#111111] min-h-[75vh] flex flex-col items-center justify-center font-mono text-white px-4 space-y-4 text-center animate-fade-in">
-        <span className="text-4xl sm:text-5xl font-black tracking-widest text-zinc-700">{"// 404"}</span>
-        <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wider text-white">
-          {loc("ТОВАР НЕ ЗНАЙДЕНО", "PRODUCT NOT FOUND", "ТОВАР НЕ НАЙДЕН")}
+      <div className="bg-stone-100 min-h-[75vh] flex flex-col items-center justify-center text-stone-900 px-4 space-y-4 text-center animate-fade-in rounded-xl">
+        <span className="text-4xl sm:text-5xl font-bold text-stone-300">{"// 404"}</span>
+        <h2 className="text-lg sm:text-xl font-bold text-stone-900">
+          {loc("Товар не знайдено", "Product not found", "Товар не найден")}
         </h2>
-        <p className="text-xs text-zinc-400 max-w-sm tracking-wider uppercase">
+        <p className="text-xs text-stone-600 max-w-sm ">
           {loc("Можливо, товар було знято з виробництва або архів оновлюється.", "This product may have been archived or removed.", "Возможно, товар был снят с производства или архив обновляется.")}
         </p>
         <button
           onClick={() => navigate('/catalog')}
-          className="mt-4 px-6 py-2.5 bg-white text-black text-xs font-black uppercase tracking-widest hover:bg-zinc-200 transition-all cursor-pointer btn-press"
+          className="mt-4 px-6 py-2.5 bg-stone-900 text-white text-xs font-bold hover:bg-stone-700 transition-all cursor-pointer btn-press rounded-xl"
         >
-          ← {loc("ДО КАТАЛОГУ", "BACK TO CATALOG", "В КАТАЛОГ")}
+          ← {loc("До каталогу", "Back to catalog", "В каталог")}
         </button>
       </div>
     );
   }
 
+  const soldOut = isSoldOut(product);
+  const selectedStock = product.sizes?.find(s => s.size === selectedSize)?.quantity;
+  const lowStock = !product.isPreOrder && selectedStock > 0 && selectedStock <= 3;
+  const soldOutLabel = loc("Немає в наявності", "Sold out", "Нет в наличии");
+
+  const sizeWord = t("product_size").replace(/:\s*$/, "");
+  const CATEGORY_NAMES = {
+    Hoodies: ["Худі", "Hoodies", "Худи"], Tops: ["Верх", "Tops", "Верх"], TShirts: ["Футболки", "T-Shirts", "Футболки"],
+    Pants: ["Штани та джинси", "Pants & Jeans", "Брюки и джинсы"], Sweatpants: ["Спортивні штани", "Sweatpants", "Спортивные штаны"],
+    Shorts: ["Шорти", "Shorts", "Шорты"], Sweaters: ["Світшоти та светри", "Sweaters & Knits", "Свитшоты и свитера"],
+    Outerwear: ["Верхній одяг", "Outerwear", "Верхняя одежда"], Headwear: ["Головні убори", "Headwear", "Головные уборы"],
+    Accessories: ["Аксесуари", "Accessories", "Аксессуары"]
+  };
+  const categoryLabel = CATEGORY_NAMES[product.category] ? loc(...CATEGORY_NAMES[product.category]) : product.category;
+  const hasDiscount = Number(product.oldPrice) > Number(product.price);
+  const discount = hasDiscount ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100) : 0;
+  const isNewItem = product.isNew && (!product.newUntil || new Date(product.newUntil).getTime() > Date.now());
+  const genderLabel = product.gender === 'Men' ? t("gender_men") : product.gender === 'Women' ? t("gender_women") : t("gender_unisex");
+  const sizesList = sortSizesDesc(product.sizes?.length ? product.sizes : [{ size: "ONE SIZE", quantity: 10 }]);
+
+  const iconButton = "w-11 h-11 shrink-0 flex items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:border-stone-900 cursor-pointer btn-press";
+  const galleryArrow = "hidden sm:flex absolute top-1/2 -translate-y-1/2 w-11 h-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm text-[#fff] hover:bg-black/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity z-10 cursor-pointer btn-press";
+
+  const details = [
+    {
+      key: 'about',
+      title: loc("Опис", "Description", "Описание"),
+      open: true,
+      body: <p className="whitespace-pre-line break-words">{product.description}</p>
+    },
+    {
+      key: 'fabric',
+      title: loc("Склад і крій", "Fabric and fit", "Состав и крой"),
+      body: (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+          <dt className="text-stone-500">{t("product_silhouette")}</dt>
+          <dd className="font-semibold text-stone-900 break-words">{product.silhouette || "OVERSIZED"}</dd>
+          <dt className="text-stone-500">{t("product_fabric")}</dt>
+          <dd className="font-semibold text-stone-900 break-words">{product.fabric || t("product_fabric_default")}</dd>
+        </dl>
+      )
+    },
+    {
+      key: 'delivery',
+      title: loc("Доставка та оплата", "Delivery and payment", "Доставка и оплата"),
+      body: product.isPreOrder ? (
+        <p>
+          {loc(
+            'Поставка під замовлення (бронювання позиції). Термін відправки: 10–14 робочих днів. Для оформлення діє 100% повна оплата або передплата 50% (залишок сплачується при отриманні на пошті).',
+            'On-demand supply (item reservation). Dispatch timeframe: 10–14 business days. Requires 100% full payment or a 50% deposit (remaining balance is settled upon delivery).',
+            'Поставка под заказ (бронирование позиции). Срок отправки: 10–14 рабочих дней. Действует 100% полная оплата или предоплата 50% (остаток оплачивается при получении на почте).'
+          )}
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          <li>{loc(`Безкоштовна доставка по Україні від ${formatPrice(2000)} при оплаті онлайн.`, `Free shipping in Ukraine from ${formatPrice(2000)} when paid online.`, `Бесплатная доставка по Украине от ${formatPrice(2000)} при оплате онлайн.`)}</li>
+          <li>{loc("Онлайн-оплата через WayForPay: Visa, Mastercard, Apple Pay, Google Pay.", "Online payment via WayForPay: Visa, Mastercard, Apple Pay, Google Pay.", "Онлайн-оплата через WayForPay: Visa, Mastercard, Apple Pay, Google Pay.")}</li>
+          <li>{loc(`Оплата при отриманні з передплатою ${formatPrice(150)}.`, `Cash on delivery with a ${formatPrice(150)} deposit.`, `Оплата при получении с предоплатой ${formatPrice(150)}.`)}</li>
+        </ul>
+      )
+    },
+    {
+      key: 'returns',
+      title: loc("Обмін і повернення", "Exchange and returns", "Обмен и возврат"),
+      body: <p>{loc('Можливість повернення та обміну протягом 14 днів після отримання.', '14-day return and exchange policy after delivery.', 'Возможность возврата и обмена в течение 14 дней после получения.')}</p>
+    }
+  ];
+
   return (
-    <div className="bg-[#131313] text-zinc-100 min-h-screen py-6 sm:py-10 px-4 sm:px-6 md:px-10 lg:px-14 xl:px-20 font-mono overflow-x-clip max-w-full">
-      {/* Хлібні крихти для швидкого повернення */}
-      <div className="max-w-6xl mx-auto mb-4 flex items-center gap-2 text-[11px] uppercase tracking-widest text-zinc-400">
-        <Link to="/catalog" className="hover:text-white transition-colors">
-          ← {loc("Каталог", "Catalog", "Каталог")}
-        </Link>
-        {product?.category && (
+    <div className="bg-stone-50 text-stone-800 min-h-screen py-4 sm:py-8 px-4 sm:px-6 lg:px-8 overflow-x-clip max-w-full">
+      <nav className="max-w-6xl mx-auto mb-4 flex items-center gap-2 text-[13px] text-stone-500 min-w-0">
+        <Link to="/catalog" className="hover:text-stone-900 transition-colors">{loc("Каталог", "Catalog", "Каталог")}</Link>
+        {product.category && (
           <>
-            <span className="text-zinc-600">/</span>
-            <Link
-              to={`/catalog?category=${encodeURIComponent(product.category)}`}
-              className="hover:text-white transition-colors"
-            >
-              {product.category}
-            </Link>
+            <span>/</span>
+            <Link to={`/catalog?category=${encodeURIComponent(product.category)}`} className="hover:text-stone-900 transition-colors">{categoryLabel}</Link>
           </>
         )}
-      </div>
+        <span>/</span>
+        <span className="truncate text-stone-800">{product.name}</span>
+      </nav>
 
-      {/* Центрированный аккуратный контейнер с отступами по бокам, не на весь экран */}
-      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-[460px_1fr] xl:grid-cols-[500px_1fr] gap-8 lg:gap-12 items-start w-full min-w-0">
+      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-6 lg:gap-14 items-start">
 
-        {/* ЛЕВАЯ КОЛОНКА: ГАЛЕРЕЯ (НОРМАЛЬНЫЙ СТАНДАРТНЫЙ РАЗМЕР 3:4 С АККУРАТНЫМИ ОТСТУПАМИ) */}
-        <div className="space-y-3 sm:space-y-4 w-full max-w-[500px] mx-auto min-w-0">
+        {/* ГАЛЕРЕЯ: на компьютере миниатюры слева, фото стоит на месте при прокрутке */}
+        <div className="flex flex-col-reverse lg:flex-row lg:justify-end gap-3 min-w-0 lg:sticky lg:top-[108px]">
+          {imagesList.length > 1 && (
+            <div className="hidden sm:flex lg:flex-col gap-2 overflow-auto no-scrollbar lg:max-h-[calc(100vh-140px)] shrink-0">
+              {imagesList.map((img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveImageIndex(idx)}
+                  aria-label={`${t("product_photo")} ${idx + 1}`}
+                  aria-pressed={idx === activeImageIndex}
+                  className={`w-16 aspect-[3/4] shrink-0 overflow-hidden rounded-xl bg-stone-100 border-2 cursor-pointer transition ${idx === activeImageIndex ? 'border-stone-900' : 'border-transparent opacity-60 hover:opacity-100'}`}
+                >
+                  <img src={img} alt="" className="w-full h-full object-contain" />
+                </button>
+              ))}
+            </div>
+          )}
 
-          {/* Главное фото товара: современный плавный слайдер со свайпом */}
           <div
             onTouchStart={onTouchStartGallery}
             onTouchMove={onTouchMoveGallery}
@@ -532,29 +593,14 @@ export default function ProductPage({ updateCart }) {
             onMouseUp={onMouseUpGallery}
             onMouseLeave={onMouseUpGallery}
             style={{ touchAction: 'pan-y' }}
-            className={`w-full aspect-[3/4] max-h-[580px] bg-[#111111] border border-zinc-700 rounded-none relative overflow-hidden group shadow-xl select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'
-              }`}
+            className={`group relative w-full mx-auto lg:mx-0 max-w-[520px] lg:max-w-[min(560px,calc((100vh-140px)*0.75))] aspect-[3/4] overflow-hidden rounded-3xl bg-stone-100 select-none ${isDragging ? 'cursor-grabbing' : ''}`}
           >
-            {/* Плашки на фото товара: НОВОЕ, СКИДКА, ПРЕДЗАКАЗ */}
-            <div className="absolute top-3 left-3 z-20 flex flex-col gap-1.5 items-start pointer-events-none font-mono">
-              {product?.isNew && (!product?.newUntil || new Date(product.newUntil).getTime() > Date.now()) && (
-                <span className="px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-white text-black border border-white shadow-md">
-                  {loc('НОВЕ', 'NEW', 'НОВОЕ')}
-                </span>
-              )}
-              {product?.oldPrice && Number(product.oldPrice) > Number(product.price) && (
-                <span className="px-2 py-0.5 text-[9px] sm:text-[10px] font-bold bg-red-950/90 text-red-400 border border-red-700/80 shadow-md tracking-wider">
-                  -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
-                </span>
-              )}
-              {product?.isPreOrder && (
-                <span className="px-2 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-black/90 text-amber-300 border border-amber-500/70 shadow-md">
-                  ★ {loc('ПРЕДЗАМОВЛЕННЯ', 'PRE-ORDER', 'ПРЕДЗАКАЗ')}
-                </span>
-              )}
+            <div className="absolute top-3 left-3 z-20 flex flex-col gap-1.5 items-start text-xs font-bold pointer-events-none">
+              {hasDiscount && <span className="px-3 py-1 rounded-full bg-red-600 text-[#fff]">-{discount}%</span>}
+              {isNewItem && <span className="px-3 py-1 rounded-full bg-[#fff] text-[#1c1917]">{loc('Нове', 'New', 'Новое')}</span>}
+              {product.isPreOrder && <span className="px-3 py-1 rounded-full bg-amber-300 text-[#1c1917]">{loc('Передзамовлення', 'Pre-order', 'Предзаказ')}</span>}
             </div>
 
-            {/* Горизонтальная анимированная лента слайдов */}
             <div
               className="flex h-full w-full will-change-transform"
               style={{
@@ -575,220 +621,79 @@ export default function ProductPage({ updateCart }) {
                     setIsLightboxDragging(false);
                     setLightboxOpen(true);
                   }}
-                  className="w-full h-full shrink-0 flex items-center justify-center p-2 sm:p-3 relative cursor-zoom-in select-none"
+                  className="w-full h-full shrink-0 cursor-zoom-in"
                 >
                   <img
                     src={img}
-                    alt={`${product?.name} ${idx + 1}`}
+                    alt={`${product.name} ${idx + 1}`}
                     onError={(e) => {
                       e.target.onerror = null;
                       e.target.src = PLACEHOLDER_SVG;
                     }}
-                    className="w-full h-full object-contain pointer-events-none select-none transition-transform duration-300 group-hover:scale-105"
+                    className="w-full h-full object-contain pointer-events-none"
                     draggable="false"
                   />
                 </div>
               ))}
             </div>
 
-            {/* Стрелки переключения фото */}
             {imagesList.length > 1 && (
               <>
-                <button
-                  type="button"
-                  onClick={handlePrevImage}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none bg-black/80 border border-zinc-700 text-white flex items-center justify-center text-base hover:border-white transition-colors z-10 cursor-pointer btn-press"
-                  aria-label="Previous image"
-                >
-                  ‹
+                <button type="button" onClick={handlePrevImage} className={`${galleryArrow} left-3`} aria-label={loc("Попереднє фото", "Previous photo", "Предыдущее фото")}>
+                  <ChevronLeftIcon className="w-5 h-5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleNextImage}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none bg-black/80 border border-zinc-700 text-white flex items-center justify-center text-base hover:border-white transition-colors z-10 cursor-pointer btn-press"
-                  aria-label="Next image"
-                >
-                  ›
+                <button type="button" onClick={handleNextImage} className={`${galleryArrow} right-3`} aria-label={loc("Наступне фото", "Next photo", "Следующее фото")}>
+                  <ChevronRightIcon className="w-5 h-5" />
                 </button>
               </>
             )}
 
-            {/* Индикатор текущего фото */}
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:right-auto bg-[#111111]/90 px-2.5 py-1 rounded-none text-[10px] sm:text-[11px] text-zinc-300 border border-zinc-700 uppercase tracking-wider truncate pointer-events-none z-10">
-              {t("product_photo")} {activeImageIndex + 1} / {imagesList.length || 1} • {t("product_zoom_tip")}
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-[#fff] pointer-events-none">
+              {imagesList.length > 1 && <span>{activeImageIndex + 1} / {imagesList.length}</span>}
+              <ArrowsPointingOutIcon className="w-4 h-4" />
             </div>
-
-            {/* Современные сегментные полоски-индикаторы сверху */}
-            {imagesList.length > 1 && (
-              <div className="absolute top-2.5 left-0 right-0 flex justify-center gap-1.5 px-4 pointer-events-none z-10">
-                {imagesList.map((_, idx) => (
-                  <div
-                    key={idx}
-                    className={`h-0.5 sm:h-1 rounded-none transition-all duration-300 ${idx === activeImageIndex
-                      ? 'w-6 sm:w-8 bg-white shadow-sm'
-                      : 'w-2 bg-zinc-600/70'
-                      }`}
-                  />
-                ))}
-              </div>
-            )}
           </div>
-
-          {/* Миниатюры фото */}
-          {imagesList.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar max-w-full">
-              {imagesList.map((img, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveImageIndex(idx)}
-                  className={`w-14 h-18 sm:w-16 sm:h-20 shrink-0 bg-[#111111] rounded-none overflow-hidden p-0 border transition-all cursor-pointer ${idx === activeImageIndex
-                    ? 'border-white shadow-md'
-                    : 'border-zinc-700 opacity-60 hover:opacity-100 hover:border-zinc-400'
-                    }`}
-                >
-                  <img
-                    src={img}
-                    alt={`Thumb ${idx}`}
-                    className="w-full h-full object-contain"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-
         </div>
 
-        {/* ПРАВАЯ КОЛОНКА: ИНФО О ТОВАРЕ */}
-        <div className="bg-[#181818] border border-zinc-700 rounded-none p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6 shadow-xl w-full min-w-0 overflow-hidden">
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-zinc-800">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 font-mono">
-              {product?.isNew && (!product?.newUntil || new Date(product.newUntil).getTime() > Date.now()) && (
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-none bg-white text-black uppercase tracking-widest shrink-0 shadow-sm">
-                  {loc('НОВЕ', 'NEW', 'НОВОЕ')}
-                </span>
-              )}
-              {product?.oldPrice && Number(product.oldPrice) > Number(product.price) && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-red-950/90 text-red-400 border border-red-700/80 uppercase tracking-widest shrink-0 shadow-sm">
-                  -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}% SALE
-                </span>
-              )}
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-zinc-800 text-zinc-200 uppercase tracking-widest shrink-0">
-                {product?.gender === 'Men' ? (t("gender_men") || loc('ЧОЛОВІЧЕ', 'MEN', 'МУЖСКОЕ')) : product?.gender === 'Women' ? (t("gender_women") || loc('ЖІНОЧЕ', 'WOMEN', 'ЖЕНСКОЕ')) : (t("gender_unisex") || loc('УНІСЕКС', 'UNISEX', 'УНИСЕКС'))}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-[#121212] text-zinc-300 uppercase tracking-widest border border-zinc-700 shrink-0">
-                {product?.category || t("product_category_default")}
-              </span>
-              {product?.isPreOrder && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-black text-amber-300 uppercase tracking-widest border border-amber-500/70 shrink-0">
-                  ★ {loc('ПЕРЕДЗАМОВЛЕННЯ', 'PRE-ORDER', 'ПРЕДЗАКАЗ')}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0 ml-auto">
-              <button
-                type="button"
-                onClick={handleShare}
-                className="flex items-center gap-1 text-[11px] sm:text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer btn-press"
-                title={loc("Поділитися товаром", "Share product", "Поделиться товаром")}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="18" cy="5" r="3"></circle>
-                  <circle cx="6" cy="12" r="3"></circle>
-                  <circle cx="18" cy="19" r="3"></circle>
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-                </svg>
-                <span className="uppercase">{loc('ПОДІЛИТИСЯ', 'SHARE', 'ПОДЕЛИТЬСЯ')}</span>
-              </button>
-
-              <button
-                onClick={handleToggleWishlist}
-                className="flex items-center gap-1 text-[11px] sm:text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer btn-press"
-              >
-                <span>{isSaved ? "★" : "☆"}</span>
-                <span className="uppercase">
-                  {isSaved ? t("product_wishlist_saved") : t("product_wishlist_add")}
-                </span>
-              </button>
-            </div>
-          </div>
-
+        {/* ИНФОРМАЦИЯ И ПОКУПКА */}
+        <div className="w-full min-w-0 max-w-[520px] mx-auto lg:mx-0 space-y-6">
           <div>
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white tracking-tight leading-tight break-words">
-              {product?.name}
-            </h1>
-            <div className="mt-2.5 sm:mt-3 flex items-baseline gap-3 flex-wrap font-mono">
-              {product?.oldPrice && Number(product.oldPrice) > Number(product.price) && (
-                <span className="text-base sm:text-lg lg:text-xl font-bold line-through text-red-500/90 shrink-0">
-                  {formatPrice(product.oldPrice)}
+            <p className="text-xs font-semibold text-stone-500">{[categoryLabel, genderLabel].filter(Boolean).join(' · ')}</p>
+            <div className="mt-1 flex items-start gap-3">
+              <h1 className="poster flex-1 min-w-0 text-4xl sm:text-6xl text-stone-900 break-words">{product.name}</h1>
+              <button type="button" onClick={handleToggleWishlist} className={iconButton} aria-pressed={isSaved} aria-label={isSaved ? t("product_wishlist_saved") : t("product_wishlist_add")}>
+                {isSaved ? <HeartIconSolid className="w-5 h-5 text-red-500 animate-pop" /> : <HeartIcon className="w-5 h-5" />}
+              </button>
+              <button type="button" onClick={handleShare} className={iconButton} aria-label={loc("Поділитися товаром", "Share product", "Поделиться товаром")}>
+                <ShareIcon className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-baseline flex-wrap gap-x-3 gap-y-1">
+              <span className={`text-3xl font-black whitespace-nowrap ${hasDiscount ? 'text-red-700' : 'text-stone-900'}`}>{formatPrice(product.price)}</span>
+              {hasDiscount && <span className="text-lg text-stone-500 line-through">{formatPrice(product.oldPrice)}</span>}
+              {hasDiscount && (
+                <span className="text-xs font-bold text-emerald-700">
+                  {loc('Ви заощаджуєте', 'You save', 'Вы экономите')} {formatPrice(product.oldPrice - product.price)}
                 </span>
               )}
-              <span className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white shrink-0 whitespace-nowrap">
-                {product ? formatPrice(product.price) : ""}
-              </span>
-              {product?.oldPrice && Number(product.oldPrice) > Number(product.price) && (
-                <span className="px-2 py-0.5 text-[10px] sm:text-xs font-bold bg-red-950/80 text-red-400 border border-red-600/70 uppercase tracking-wider">
-                  -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
-                </span>
-              )}
-              <span className="text-xs text-zinc-400">
-                {t("product_taxes_included")}
-              </span>
             </div>
-            {product?.oldPrice && Number(product.oldPrice) > Number(product.price) && (
-              <p className="text-[11px] text-zinc-400 font-mono mt-1">
-                {loc('Ви заощаджуєте', 'You save', 'Вы экономите')}: <strong className="text-emerald-400 font-bold">{formatPrice(product.oldPrice - product.price)}</strong>
-              </p>
-            )}
+            <p className="mt-1 text-xs text-stone-500">{t("product_taxes_included")}</p>
           </div>
 
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed whitespace-pre-line break-words">
-            {product?.description}
-          </p>
-
-          {/* Параметры ткани и кроя */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 p-3.5 sm:p-4 bg-[#111111] rounded-none border border-zinc-700 text-xs">
-            <div className="min-w-0">
-              <span className="text-zinc-400 block mb-0.5 uppercase tracking-wider text-[10px]">
-                {t("product_silhouette")}:
-              </span>
-              <span className="text-white font-bold uppercase break-words block">
-                {product?.silhouette || "OVERSIZED"}
-              </span>
-            </div>
-            <div className="min-w-0">
-              <span className="text-zinc-400 block mb-0.5 uppercase tracking-wider text-[10px]">
-                {t("product_fabric")}:
-              </span>
-              <span className="text-white font-bold uppercase break-words block">
-                {product?.fabric || t("product_fabric_default")}
-              </span>
-            </div>
-          </div>
-
-          {/* Выбор расцветки */}
           {availableColors.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <div className="flex justify-between items-center">
-                <label className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                  <span>{t("product_color")}</span>
-                  <span className="text-zinc-300 font-mono font-bold">{selectedColor}</span>
-                </label>
-              </div>
-
+            <div>
+              <p className="mb-2 text-sm text-stone-600">{t("product_color")}: <strong className="text-stone-900">{selectedColor}</strong></p>
               <div className="flex flex-wrap gap-2">
                 {availableColors.map((c, idx) => {
                   const colorName = typeof c === 'string' ? c : c.name;
                   const colorHex = typeof c === 'object' && c.hex ? c.hex : null;
                   const isColorSel = selectedColor === colorName;
-
                   return (
                     <button
                       key={idx}
                       type="button"
+                      aria-pressed={isColorSel}
                       onClick={() => {
                         playClickSound();
                         setSelectedColor(colorName);
@@ -797,18 +702,10 @@ export default function ProductPage({ updateCart }) {
                           if (imgIdx > -1) setActiveImageIndex(imgIdx);
                         }
                       }}
-                      className={`px-3.5 py-2 rounded-none text-xs font-bold uppercase tracking-wider font-mono flex items-center gap-2 border cursor-pointer transition-all ${isColorSel
-                        ? 'border-white bg-white text-black font-black shadow-lg'
-                        : 'border-zinc-700 bg-[#121212] text-zinc-300 hover:border-zinc-400'
-                        }`}
+                      className={`flex items-center gap-2 rounded-full border-2 pl-2 pr-4 py-1.5 text-xs font-bold cursor-pointer btn-press ${isColorSel ? 'border-stone-900 text-stone-900' : 'border-stone-200 text-stone-600 hover:border-stone-400'}`}
                     >
-                      {colorHex && (
-                        <span
-                          className="w-3 h-3 rounded-full border border-zinc-600 shrink-0"
-                          style={{ backgroundColor: colorHex }}
-                        />
-                      )}
-                      <span>{colorName}</span>
+                      <span className="w-5 h-5 rounded-full border border-stone-300 bg-stone-200" style={colorHex ? { backgroundColor: colorHex } : undefined} />
+                      {colorName}
                     </button>
                   );
                 })}
@@ -816,134 +713,116 @@ export default function ProductPage({ updateCart }) {
             </div>
           )}
 
-          {/* Выбор размера */}
-          <div className="space-y-3 pt-2">
-            <div className="flex justify-between items-center">
-              <label className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                <span>{t("product_select_size")}</span>
-                {sizeError && (
-                  <span className="text-red-400 text-xs font-normal normal-case">
-                    {t("product_select_size_error")}
-                  </span>
-                )}
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowSizeGuide(true)}
-                className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer uppercase tracking-wider"
-              >
+          <div ref={sizeBlockRef}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className={`text-sm ${sizeError ? 'font-bold text-red-700' : 'text-stone-600'}`}>
+                {sizeError ? t("product_select_size_error").replace('← ', '') : <>{sizeWord}: <strong className="text-stone-900">{selectedSize || '—'}</strong></>}
+              </p>
+              <button type="button" onClick={() => setShowSizeGuide(true)} className="text-[13px] text-stone-600 underline underline-offset-4 hover:text-stone-900 cursor-pointer">
                 {t("product_size_guide")}
               </button>
             </div>
 
-            {/* Сетка размеров */}
-            {(() => {
-              const rawSizes = (product?.sizes && product.sizes.length > 0)
-                ? product.sizes
-                : [{ size: "ONE SIZE", quantity: 10 }];
-              const sizesList = sortSizesDesc(rawSizes);
-              const isSingleSize = sizesList.length === 1;
+            <div className={`grid grid-cols-4 gap-2 rounded-2xl ${sizeError ? 'ring-2 ring-red-500 p-1' : ''}`}>
+              {sizesList.map((sizeObj) => {
+                const sz = sizeObj.size;
+                const isAvailable = product.isPreOrder || (sizeObj.quantity || 0) > 0;
+                const isSelected = selectedSize === sz;
+                const few = !product.isPreOrder && sizeObj.quantity > 0 && sizeObj.quantity <= 3;
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    disabled={!isAvailable}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectSize(sz)}
+                    className={`relative h-12 rounded-xl border text-sm font-bold cursor-pointer btn-press transition-colors ${sizesList.length === 1 ? 'col-span-2' : ''} ${!isAvailable
+                      ? 'border-stone-200 text-stone-400 line-through !cursor-not-allowed'
+                      : isSelected ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-800 hover:border-stone-900'}`}
+                  >
+                    {sz}
+                    {few && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-500" />}
+                  </button>
+                );
+              })}
+            </div>
 
-              return (
-                <div className={isSingleSize ? "flex flex-wrap gap-2" : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"}>
-                  {sizesList.map((sizeObj) => {
-                    const sz = sizeObj.size;
-                    const isAvailable = product?.isPreOrder || (sizeObj.quantity || 0) > 0;
-                    const isSelected = selectedSize === sz;
+            {!product.isPreOrder && (
+              <NotifyStock
+                key={product.id}
+                productId={product.id}
+                sizes={sizesList.filter((s) => (s.quantity || 0) <= 0).map((s) => s.size)}
+              />
+            )}
 
-                    return (
-                      <button
-                        key={sz}
-                        type="button"
-                        disabled={!isAvailable}
-                        onClick={() => handleSelectSize(sz)}
-                        className={`${isSingleSize ? "px-6 min-w-[110px]" : ""} py-3 rounded-none text-xs font-bold transition-all relative flex items-center justify-center border font-mono cursor-pointer focus:outline-none ${!isAvailable
-                          ? 'opacity-25 bg-[#121212] border-zinc-800 text-zinc-600 line-through cursor-not-allowed'
-                          : isSelected
-                            ? 'border-white bg-white text-black shadow-lg font-black'
-                            : 'border-zinc-700 bg-[#121212] text-zinc-200 hover:border-zinc-400'
-                          }`}
-                      >
-                        <span className="text-xs uppercase tracking-wider">{sz}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-
-            {/* Подтверждение выбранного размера */}
-            {selectedSize && (
-              <p className="text-xs text-zinc-400 pt-1 uppercase tracking-wider font-mono">
-                {t("product_size")} <strong className="text-white">{selectedSize}</strong> • <span className={`font-bold ${product?.isPreOrder ? 'text-zinc-300' : 'text-emerald-400'}`}>{product?.isPreOrder ? loc('Передзамовлення (10-14 днів)', 'Pre-order (10-14 days)', 'Предзаказ (10-14 дней)') : t("product_in_stock")}</span>
+            {lowStock && (
+              <p className="mt-2 text-xs font-bold text-amber-700">
+                {loc(`Залишилось лише ${selectedStock} шт.`, `Only ${selectedStock} left`, `Осталось всего ${selectedStock} шт.`)}
               </p>
             )}
           </div>
 
-          {/* Кнопки добавления в корзину и быстрой покупки */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+          <div ref={buyButtonsRef} className="space-y-2">
             <button
               type="button"
-              disabled={adding}
+              disabled={adding || soldOut}
               onClick={(e) => addToCart(e, false)}
-              className="w-full py-4 rounded-none font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-50 bg-white hover:bg-zinc-200 text-black btn-press"
+              className="w-full rounded-full bg-stone-900 text-white py-4 text-sm font-bold disabled:opacity-50 cursor-pointer btn-press"
             >
-              {adding ? t("product_adding") : t("product_add_to_cart")}
+              {soldOut ? soldOutLabel : adding ? t("product_adding") : `${t("product_add_to_cart")} · ${formatPrice(product.price)}`}
             </button>
             <button
               type="button"
-              disabled={adding}
+              disabled={adding || soldOut}
               onClick={(e) => addToCart(e, true)}
-              className="w-full py-4 rounded-none font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-50 border border-white bg-[#111111] hover:bg-zinc-900 text-white btn-press"
+              className="w-full rounded-full border border-stone-300 text-stone-900 py-4 text-sm font-bold hover:border-stone-900 disabled:opacity-50 cursor-pointer btn-press"
             >
-              ⚡ {loc("КУПИТИ ЗАРАЗ", "BUY NOW", "КУПИТЬ СЕЙЧАС")}
+              {loc("Купити зараз", "Buy now", "Купить сейчас")}
             </button>
+            {!soldOut && (
+              <p className="flex items-center justify-center gap-2 pt-1 text-xs text-stone-600">
+                {product.isPreOrder
+                  ? <><ClockIcon className="w-4 h-4 text-amber-700" />{loc('Передзамовлення: відправка за 10–14 робочих днів', 'Pre-order: ships in 10–14 business days', 'Предзаказ: отправка за 10–14 рабочих дней')}</>
+                  : <><span className="w-2 h-2 rounded-full bg-emerald-500" />{loc("В наявності, відправка в день замовлення", "In stock, ships the day you order", "В наличии, отправка в день заказа")}</>}
+              </p>
+            )}
           </div>
 
-          {Number(product?.price || 0) >= 2000 && (
-            <div className="text-[11px] font-mono text-emerald-400 bg-emerald-950/30 border border-emerald-700/50 px-3 py-2 uppercase tracking-wider">
-              ✓ {loc("Діє безкоштовна доставка при 100% оплаті онлайн", "Free shipping available with 100% online payment", "Действует бесплатная доставка при 100% оплате онлайн")}
-            </div>
-          )}
+          <TrustBadges className="grid-cols-2 rounded-2xl bg-stone-100 p-4" />
 
-          {/* Плашка информации о предзаказе */}
-          {product?.isPreOrder && (
-            <div className="p-3.5 sm:p-4 bg-[#141414] border border-zinc-700 text-zinc-200 text-xs font-mono space-y-2 shadow-md">
-              <div className="font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 uppercase tracking-wider text-white">
-                <span className="flex items-center gap-1.5">
-                  <span className="text-zinc-400">★</span>
-                  <span>{loc('ПОЗИЦІЯ ЗА ПЕРЕДЗАМОВЛЕННЯМ', 'PRE-ORDER ITEM', 'ПОЗИЦИЯ ПО ПРЕДЗАКАЗУ')}</span>
-                </span>
-                <span className="text-[10px] px-2 py-0.5 border border-zinc-700 bg-black text-zinc-300 w-fit shrink-0">
-                  {loc('10–14 РОБОЧИХ ДНІВ', '10–14 BUSINESS DAYS', '10–14 РАБОЧИХ ДНЕЙ')}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-300 leading-relaxed">
-                {loc(
-                  'Поставка під замовлення (бронювання позиції). Термін відправки: 10–14 робочих днів. Для оформлення діє 100% повна оплата або передплата 50% (залишок сплачується при отриманні на пошті).',
-                  'On-demand supply (item reservation). Dispatch timeframe: 10–14 business days. Requires 100% full payment or a 50% deposit (remaining balance is settled upon delivery).',
-                  'Поставка под заказ (бронирование позиции). Срок отправки: 10–14 рабочих дней. Действует 100% полная оплата или предоплата 50% (остаток оплачивается при получении на почте).'
-                )}
-              </p>
-              <div className="text-[10px] text-zinc-500 uppercase tracking-wider pt-1 border-t border-zinc-800">
-                {loc(
-                  '✓ Можливість повернення та обміну протягом 14 днів після отримання',
-                  '✓ 14-day return and exchange policy after delivery',
-                  '✓ Возможность возврата и обмена в течение 14 дней после получения'
-                )}
-              </div>
-            </div>
-          )}
-
+          <div className="divide-y divide-stone-200 border-y border-stone-200">
+            {details.map((section) => (
+              <details key={`${product.id}-${section.key}`} open={section.open} className="group/acc">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-sm font-bold text-stone-900 [&::-webkit-details-marker]:hidden">
+                  {section.title}
+                  <ChevronDownIcon className="w-4 h-4 transition-transform group-open/acc:rotate-180" />
+                </summary>
+                <div className="pb-4 text-sm leading-relaxed text-stone-600">{section.body}</div>
+              </details>
+            ))}
+          </div>
         </div>
-
       </div>
+
+      <Reviews productId={product.id} />
+
+      <RelatedProducts product={product} />
+
+      <StickyBuyBar
+        key={product.id}
+        anchorRef={buyButtonsRef}
+        price={formatPrice(product.price)}
+        note={selectedSize ? `${sizeWord} ${selectedSize}` : t("product_select_size")}
+        label={soldOut ? soldOutLabel : adding ? t("product_adding") : t("product_add_to_cart")}
+        disabled={adding || soldOut}
+        onClick={(e) => addToCart(e, false)}
+      />
 
       {/* ПОЛНОЭКРАННЫЙ ПРОСМОТР ФОТО (LIGHTBOX) С ЖИВЫМ СВАЙПОМ И ЗАКРЫТИЕМ ВНИЗ */}
       {lightboxOpen && createPortal(
         <div
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 bg-black/95 backdrop-blur-md select-none"
+          className="fixed inset-0 bg-white backdrop-blur-md select-none"
           style={{
             position: 'fixed',
             top: 0,
@@ -967,9 +846,9 @@ export default function ProductPage({ updateCart }) {
             type="button"
             onClick={() => setLightboxOpen(false)}
             style={{ position: 'fixed', top: '16px', right: '16px', zIndex: 1000000 }}
-            className="bg-black/90 border border-zinc-700 text-white px-3.5 py-2 text-xs font-mono uppercase tracking-widest hover:border-white transition-colors cursor-pointer shadow-xl flex items-center gap-1.5 btn-press"
+            className="bg-white border border-stone-200 text-stone-900 px-3.5 py-2 text-xs hover:border-stone-900 transition-colors cursor-pointer flex items-center gap-1.5 btn-press rounded-xl"
           >
-            <span>✕</span>
+            <XMarkIcon className="w-4 h-4" />
             <span>{t("product_close")}</span>
           </button>
 
@@ -977,7 +856,7 @@ export default function ProductPage({ updateCart }) {
           <div
             style={{ position: 'fixed', top: '16px', left: '16px', zIndex: 1000000, pointerEvents: 'none' }}
           >
-            <span className="bg-black/90 px-3 py-1.5 border border-zinc-800 text-[11px] text-zinc-300 font-mono uppercase tracking-wider">
+            <span className="bg-white px-3 py-1.5 border border-stone-200 text-[13px] text-stone-700 rounded-xl ">
               {activeImageIndex + 1} / {imagesList.length || 1}
             </span>
           </div>
@@ -1000,7 +879,7 @@ export default function ProductPage({ updateCart }) {
               key={`lightbox-${activeImageIndex}`}
               src={imagesList[activeImageIndex] || safeImg(product?.imageURL)}
               alt="High-Res Inspection"
-              className="max-w-[92vw] max-h-[80dvh] object-contain rounded-none border border-zinc-800 shadow-2xl pointer-events-none select-none"
+              className="max-w-[92vw] max-h-[80dvh] object-contain rounded-xl border border-stone-200 pointer-events-none select-none"
               draggable="false"
             />
           </div>
@@ -1012,7 +891,7 @@ export default function ProductPage({ updateCart }) {
                 type="button"
                 onClick={handlePrevImage}
                 style={{ position: 'fixed', left: '16px', top: '50%', transform: 'translateY(-50%)', zIndex: 1000000 }}
-                className="hidden sm:flex w-10 h-10 bg-black/90 border border-zinc-700 text-white items-center justify-center text-lg hover:border-white transition-colors cursor-pointer shadow-xl btn-press"
+                className="hidden sm:flex w-10 h-10 bg-white border border-stone-200 text-stone-900 items-center justify-center text-lg hover:border-stone-900 transition-colors cursor-pointer btn-press"
                 aria-label="Previous image"
               >
                 ‹
@@ -1021,7 +900,7 @@ export default function ProductPage({ updateCart }) {
                 type="button"
                 onClick={handleNextImage}
                 style={{ position: 'fixed', right: '16px', top: '50%', transform: 'translateY(-50%)', zIndex: 1000000 }}
-                className="hidden sm:flex w-10 h-10 bg-black/90 border border-zinc-700 text-white items-center justify-center text-lg hover:border-white transition-colors cursor-pointer shadow-xl btn-press"
+                className="hidden sm:flex w-10 h-10 bg-white border border-stone-200 text-stone-900 items-center justify-center text-lg hover:border-stone-900 transition-colors cursor-pointer btn-press"
                 aria-label="Next image"
               >
                 ›
@@ -1034,8 +913,8 @@ export default function ProductPage({ updateCart }) {
             style={{ position: 'fixed', bottom: '16px', left: 0, right: 0, zIndex: 1000000, pointerEvents: 'none' }}
             className="flex justify-center sm:hidden"
           >
-            <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest bg-black/80 px-2.5 py-1 border border-zinc-800">
-              ← Свайп для зміни • Вниз для закриття ↓
+            <span className="text-xs text-stone-500 bg-black/50 px-2.5 py-1 border border-stone-200 rounded-xl">
+              {loc("← Свайп для зміни • Вниз для закриття ↓", "← Swipe to change • Down to close ↓", "← Свайп для смены • Вниз для закрытия ↓")}
             </span>
           </div>
         </div>,
@@ -1081,26 +960,26 @@ export default function ProductPage({ updateCart }) {
         return createPortal(
           <div
             onClick={() => setShowSizeGuide(false)}
-            className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-[999] p-4 animate-fade-in font-mono"
+            className="fixed inset-0 bg-black/50 backdrop-blur-md flex items-center justify-center z-[999] p-4 animate-fade-in "
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-black border border-zinc-800 rounded-none p-6 sm:p-8 max-w-xl w-full text-zinc-300 shadow-2xl space-y-5"
+              className="bg-white border border-stone-200 rounded-xl p-6 sm:p-8 max-w-xl w-full text-stone-700 space-y-5"
             >
-              <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+              <div className="flex justify-between items-center border-b border-stone-200 pb-3">
                 <div>
-                  <span className="text-[10px] text-zinc-500 uppercase tracking-widest block font-mono">
-                    SIZE_GUIDE // {customChart?.title || product?.category || "SPECS"}
+                  <span className="text-xs text-stone-500 block ">
+                    {customChart?.title || product?.category}
                   </span>
-                  <h3 className="text-base font-black uppercase tracking-wider text-white mt-1">
+                  <h3 className="text-base font-bold text-stone-900 mt-1">
                     {t("product_size_chart_title")}
                   </h3>
                 </div>
                 <button
                   onClick={() => setShowSizeGuide(false)}
-                  className="text-zinc-500 hover:text-white text-xs uppercase tracking-wider px-3 py-1.5 rounded-none border border-zinc-800 hover:border-zinc-500 transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="text-stone-500 hover:text-stone-900 text-xs px-3 py-1.5 rounded-xl border border-stone-200 hover:border-stone-400 transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  <span>✕</span>
+                  <XMarkIcon className="w-4 h-4" />
                   <span>{t("product_close")}</span>
                 </button>
               </div>
@@ -1108,21 +987,21 @@ export default function ProductPage({ updateCart }) {
               {/* Если для товара задана кастомная таблица */}
               {customChart && customChart.columns && customChart.rows ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border border-zinc-800 rounded-none">
+                  <table className="w-full text-left text-xs border border-stone-200 rounded-xl">
                     <thead>
-                      <tr className="bg-zinc-900 text-zinc-300 border-b border-zinc-800 text-[11px] uppercase tracking-wider">
+                      <tr className="bg-stone-100 text-stone-700 border-b border-stone-200 text-[13px] ">
                         <th className="p-3">{headers[0]}</th>
                         {customChart.columns.map((col, idx) => (
                           <th key={idx} className="p-3">{col}</th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-900 text-xs">
+                    <tbody className="divide-y divide-stone-200 text-xs">
                       {Object.entries(customChart.rows).map(([sz, vals]) => (
-                        <tr key={sz} className="hover:bg-zinc-950/60">
-                          <td className="p-3 font-bold text-white uppercase">{sz}</td>
+                        <tr key={sz} className="hover:bg-stone-100/60">
+                          <td className="p-3 font-bold text-stone-900 ">{sz}</td>
                           {customChart.columns.map((col, cIdx) => (
-                            <td key={cIdx} className="p-3 text-zinc-300">
+                            <td key={cIdx} className="p-3 text-stone-700">
                               {vals && vals[col] ? (vals[col].toString().includes('см') ? vals[col] : `${vals[col]} см`) : '—'}
                             </td>
                           ))}
@@ -1133,61 +1012,61 @@ export default function ProductPage({ updateCart }) {
                 </div>
               ) : isPants ? (
                 /* Дефолтная таблица для БРЮК */
-                <table className="w-full text-left text-xs border border-zinc-800 rounded-none overflow-hidden">
+                <table className="w-full text-left text-xs border border-stone-200 rounded-xl overflow-hidden">
                   <thead>
-                    <tr className="bg-zinc-900 text-zinc-300 border-b border-zinc-800 text-[11px] uppercase tracking-wider">
+                    <tr className="bg-stone-100 text-stone-700 border-b border-stone-200 text-[13px] ">
                       {headers.map((h, idx) => (
                         <th key={idx} className="p-3">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-900 text-xs">
-                    <tr><td className="p-3 font-bold text-white">S (30)</td><td className="p-3">76-80 см</td><td className="p-3">102 см</td><td className="p-3">106 см</td><td className="p-3 text-zinc-400">24 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">M (32)</td><td className="p-3">81-85 см</td><td className="p-3">106 см</td><td className="p-3">108 см</td><td className="p-3 text-zinc-400">25 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">L (34)</td><td className="p-3">86-90 см</td><td className="p-3">110 см</td><td className="p-3">110 см</td><td className="p-3 text-zinc-400">26 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XL (36)</td><td className="p-3">91-96 см</td><td className="p-3">116 см</td><td className="p-3">112 см</td><td className="p-3 text-zinc-400">27 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XXL (38)</td><td className="p-3">97-102 см</td><td className="p-3">122 см</td><td className="p-3">114 см</td><td className="p-3 text-zinc-400">28 см</td></tr>
+                  <tbody className="divide-y divide-stone-200 text-xs">
+                    <tr><td className="p-3 font-bold text-stone-900">S (30)</td><td className="p-3">76-80 см</td><td className="p-3">102 см</td><td className="p-3">106 см</td><td className="p-3 text-stone-600">24 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">M (32)</td><td className="p-3">81-85 см</td><td className="p-3">106 см</td><td className="p-3">108 см</td><td className="p-3 text-stone-600">25 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">L (34)</td><td className="p-3">86-90 см</td><td className="p-3">110 см</td><td className="p-3">110 см</td><td className="p-3 text-stone-600">26 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XL (36)</td><td className="p-3">91-96 см</td><td className="p-3">116 см</td><td className="p-3">112 см</td><td className="p-3 text-stone-600">27 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XXL (38)</td><td className="p-3">97-102 см</td><td className="p-3">122 см</td><td className="p-3">114 см</td><td className="p-3 text-stone-600">28 см</td></tr>
                   </tbody>
                 </table>
               ) : isOuter ? (
                 /* Дефолтная таблица для ВЕРХНЕЙ ОДЕЖДЫ */
-                <table className="w-full text-left text-xs border border-zinc-800 rounded-none overflow-hidden">
+                <table className="w-full text-left text-xs border border-stone-200 rounded-xl overflow-hidden">
                   <thead>
-                    <tr className="bg-zinc-900 text-zinc-300 border-b border-zinc-800 text-[11px] uppercase tracking-wider">
+                    <tr className="bg-stone-100 text-stone-700 border-b border-stone-200 text-[13px] ">
                       {headers.map((h, idx) => (
                         <th key={idx} className="p-3">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-900 text-xs">
-                    <tr><td className="p-3 font-bold text-white">S</td><td className="p-3">120 см</td><td className="p-3">68 см</td><td className="p-3">56 см</td><td className="p-3">64 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">M</td><td className="p-3">126 см</td><td className="p-3">70 см</td><td className="p-3">58 см</td><td className="p-3">66 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">L</td><td className="p-3">132 см</td><td className="p-3">72 см</td><td className="p-3">60 см</td><td className="p-3">68 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XL</td><td className="p-3">138 см</td><td className="p-3">74 см</td><td className="p-3">62 см</td><td className="p-3">70 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XXL</td><td className="p-3">144 см</td><td className="p-3">76 см</td><td className="p-3">64 см</td><td className="p-3">72 см</td></tr>
+                  <tbody className="divide-y divide-stone-200 text-xs">
+                    <tr><td className="p-3 font-bold text-stone-900">S</td><td className="p-3">120 см</td><td className="p-3">68 см</td><td className="p-3">56 см</td><td className="p-3">64 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">M</td><td className="p-3">126 см</td><td className="p-3">70 см</td><td className="p-3">58 см</td><td className="p-3">66 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">L</td><td className="p-3">132 см</td><td className="p-3">72 см</td><td className="p-3">60 см</td><td className="p-3">68 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XL</td><td className="p-3">138 см</td><td className="p-3">74 см</td><td className="p-3">62 см</td><td className="p-3">70 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XXL</td><td className="p-3">144 см</td><td className="p-3">76 см</td><td className="p-3">64 см</td><td className="p-3">72 см</td></tr>
                   </tbody>
                 </table>
               ) : (
                 /* Дефолтная таблица для ФУТБОЛОК / ХУДИ */
-                <table className="w-full text-left text-xs border border-zinc-800 rounded-none overflow-hidden">
+                <table className="w-full text-left text-xs border border-stone-200 rounded-xl overflow-hidden">
                   <thead>
-                    <tr className="bg-zinc-900 text-zinc-300 border-b border-zinc-800 text-[11px] uppercase tracking-wider">
+                    <tr className="bg-stone-100 text-stone-700 border-b border-stone-200 text-[13px] ">
                       {headers.map((h, idx) => (
                         <th key={idx} className="p-3">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-900 text-xs">
-                    <tr><td className="p-3 font-bold text-white">S</td><td className="p-3">112 см</td><td className="p-3">71 см</td><td className="p-3">54 см</td><td className="p-3 text-zinc-500">165-175 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">M</td><td className="p-3">118 см</td><td className="p-3">73 см</td><td className="p-3">56 см</td><td className="p-3 text-zinc-500">175-182 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">L</td><td className="p-3">124 см</td><td className="p-3">75 см</td><td className="p-3">58 см</td><td className="p-3 text-zinc-500">180-188 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XL</td><td className="p-3">130 см</td><td className="p-3">77 см</td><td className="p-3">60 см</td><td className="p-3 text-zinc-500">185-195 см</td></tr>
-                    <tr><td className="p-3 font-bold text-white">XXL</td><td className="p-3">136 см</td><td className="p-3">79 см</td><td className="p-3">62 см</td><td className="p-3 text-zinc-500">190+ см</td></tr>
+                  <tbody className="divide-y divide-stone-200 text-xs">
+                    <tr><td className="p-3 font-bold text-stone-900">S</td><td className="p-3">112 см</td><td className="p-3">71 см</td><td className="p-3">54 см</td><td className="p-3 text-stone-500">165-175 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">M</td><td className="p-3">118 см</td><td className="p-3">73 см</td><td className="p-3">56 см</td><td className="p-3 text-stone-500">175-182 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">L</td><td className="p-3">124 см</td><td className="p-3">75 см</td><td className="p-3">58 см</td><td className="p-3 text-stone-500">180-188 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XL</td><td className="p-3">130 см</td><td className="p-3">77 см</td><td className="p-3">60 см</td><td className="p-3 text-stone-500">185-195 см</td></tr>
+                    <tr><td className="p-3 font-bold text-stone-900">XXL</td><td className="p-3">136 см</td><td className="p-3">79 см</td><td className="p-3">62 см</td><td className="p-3 text-stone-500">190+ см</td></tr>
                   </tbody>
                 </table>
               )}
 
-              <p className="text-[11px] text-zinc-500 leading-relaxed uppercase tracking-wider pt-2 border-t border-zinc-900">
+              <p className="text-[13px] text-stone-500 leading-relaxed pt-2 border-t border-stone-200">
                 {t("product_size_chart_note")}
               </p>
             </div>
@@ -1196,48 +1075,48 @@ export default function ProductPage({ updateCart }) {
         );
       })()}
 
-      {/* МОДАЛКА "ПОДЕЛИТЬСЯ ТОВАРОМ" */}
+      {/* МОДАЛКА "Поделиться товаром" */}
       {showShareModal && createPortal(
         <div
           onClick={() => setShowShareModal(false)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in font-mono"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in "
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#161616] border border-zinc-700 w-full max-w-md p-6 space-y-5 shadow-2xl relative animate-scale-in text-zinc-100"
+            className="bg-white border border-stone-200 w-full max-w-md p-6 space-y-5 relative animate-scale-in text-stone-800 rounded-xl"
           >
             {/* Закрыть */}
             <button
               onClick={() => setShowShareModal(false)}
-              className="absolute top-4 right-4 w-7 h-7 bg-zinc-900 border border-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-sm cursor-pointer"
+              className="absolute top-4 right-4 w-7 h-7 bg-stone-100 border border-stone-200 text-stone-600 hover:text-stone-900 flex items-center justify-center text-sm cursor-pointer"
             >
-              ✕
+              <XMarkIcon className="w-4 h-4" />
             </button>
 
             {/* Заголовок */}
             <div>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest block mb-1">
-                {"// SHARE ARCHIVE ITEM"}
+              <span className="text-xs text-stone-600 font-bold block mb-1">
+                {"// Share archive item"}
               </span>
-              <h3 className="text-base font-extrabold uppercase tracking-tight text-white">
+              <h3 className="text-base font-extrabold text-stone-900">
                 {loc('Поділитися товаром', 'Share product', 'Поделиться товаром')}
               </h3>
             </div>
 
             {/* Превью товара */}
             {product && (
-              <div className="flex items-center gap-3 p-3 bg-[#111111] border border-zinc-800">
+              <div className="flex items-center gap-3 p-3 bg-stone-100 border border-stone-200 rounded-xl">
                 <img
                   src={imagesList[0] || product.imageURL}
                   alt={product.name}
-                  className="w-14 h-16 object-contain bg-black border border-zinc-800"
+                  className="w-14 h-16 object-contain bg-white border border-stone-200"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-white uppercase truncate">{product.name}</p>
-                  <p className="text-xs text-zinc-300 font-mono mt-0.5">{formatPrice(product.price)}</p>
+                  <p className="text-xs font-bold text-stone-900 truncate">{product.name}</p>
+                  <p className="text-xs text-stone-700 mt-0.5">{formatPrice(product.price)}</p>
                   {product.isPreOrder && (
-                    <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider block mt-0.5">
-                      ★ {loc('Передзамовлення', 'Pre-order', 'Предзаказ')}
+                    <span className="text-xs text-stone-600 font-bold block mt-0.5">
+                      {loc('Передзамовлення', 'Pre-order', 'Предзаказ')}
                     </span>
                   )}
                 </div>
@@ -1246,7 +1125,7 @@ export default function ProductPage({ updateCart }) {
 
             {/* Скопировать ссылку */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+              <label className="text-xs font-bold text-stone-600 block">
                 {loc('Пряме посилання на товар', 'Direct product link', 'Прямая ссылка на товар')}
               </label>
               <div className="flex gap-2">
@@ -1254,7 +1133,7 @@ export default function ProductPage({ updateCart }) {
                   type="text"
                   readOnly
                   value={window.location.href}
-                  className="flex-1 bg-black border border-zinc-700 text-zinc-300 px-3 py-2 text-xs font-mono select-all outline-none"
+                  className="flex-1 bg-white border border-stone-200 text-stone-700 px-3 py-2 text-xs select-all outline-none rounded-xl"
                 />
                 <button
                   type="button"
@@ -1263,37 +1142,37 @@ export default function ProductPage({ updateCart }) {
                     try {
                       await navigator.clipboard.writeText(window.location.href);
                       setCopiedLink(true);
-                      triggerToast(loc("Скопійовано ✓", "Copied ✓", "Скопировано ✓"));
+                      triggerToast(loc("Скопійовано", "Copied", "Скопировано"));
                       setTimeout(() => setCopiedLink(false), 2500);
                     } catch (e) {
                       console.warn(e);
                     }
                   }}
-                  className={`px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer border font-mono btn-press ${copiedLink
-                    ? 'bg-emerald-500 text-black border-emerald-400 font-black'
-                    : 'bg-white text-black border-white hover:bg-zinc-200'
+                  className={`px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer border btn-press ${copiedLink
+                    ? 'bg-emerald-500 text-[#1c1917] border-emerald-400 font-bold'
+                    : 'bg-stone-900 text-white border-stone-900 hover:bg-stone-700'
                     }`}
                 >
-                  {copiedLink ? "✓" : loc("Копія", "Copy", "Копия")}
+                  {copiedLink ? <CheckIcon className="w-4 h-4" /> : loc("Копія", "Copy", "Копия")}
                 </button>
               </div>
             </div>
 
             {/* Быстрые мессенджеры */}
-            <div className="space-y-2 pt-2 border-t border-zinc-800">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+            <div className="space-y-2 pt-2 border-t border-stone-200">
+              <span className="text-xs font-bold text-stone-600 block">
                 {loc('Надіслати у месенджери', 'Share to messengers', 'Отправить в мессенджеры')}
               </span>
-              <div className="grid grid-cols-2 gap-2 text-xs font-bold font-mono">
+              <div className="grid grid-cols-2 gap-2 text-xs font-bold ">
                 {/* Telegram */}
                 <a
                   href={`https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent((product?.name || 'ERASERHEAD') + ' — ' + formatPrice(product?.price || 0))}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={playClickSound}
-                  className="flex items-center justify-center gap-2 p-2.5 bg-[#111111] border border-zinc-700 hover:border-sky-400 hover:text-sky-300 text-zinc-200 transition-colors btn-press"
+                  className="flex items-center justify-center gap-2 p-2.5 bg-stone-100 border border-stone-200 hover:border-sky-400 hover:text-sky-700 text-stone-800 transition-colors btn-press rounded-xl"
                 >
-                  <span>✈</span> Telegram
+                  Telegram
                 </a>
 
                 {/* WhatsApp */}
@@ -1302,9 +1181,9 @@ export default function ProductPage({ updateCart }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={playClickSound}
-                  className="flex items-center justify-center gap-2 p-2.5 bg-[#111111] border border-zinc-700 hover:border-emerald-400 hover:text-emerald-300 text-zinc-200 transition-colors btn-press"
+                  className="flex items-center justify-center gap-2 p-2.5 bg-stone-100 border border-stone-200 hover:border-emerald-400 hover:text-emerald-700 text-stone-800 transition-colors btn-press rounded-xl"
                 >
-                  <span>💬</span> WhatsApp
+                  WhatsApp
                 </a>
 
                 {/* Viber */}
@@ -1313,9 +1192,9 @@ export default function ProductPage({ updateCart }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={playClickSound}
-                  className="flex items-center justify-center gap-2 p-2.5 bg-[#111111] border border-zinc-700 hover:border-purple-400 hover:text-purple-300 text-zinc-200 transition-colors btn-press"
+                  className="flex items-center justify-center gap-2 p-2.5 bg-stone-100 border border-stone-200 hover:border-purple-400 hover:text-purple-700 text-stone-800 transition-colors btn-press rounded-xl"
                 >
-                  <span>🟣</span> Viber
+                  Viber
                 </a>
 
                 {/* Twitter / X */}
@@ -1324,7 +1203,7 @@ export default function ProductPage({ updateCart }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={playClickSound}
-                  className="flex items-center justify-center gap-2 p-2.5 bg-[#111111] border border-zinc-700 hover:border-white hover:text-white text-zinc-200 transition-colors btn-press"
+                  className="flex items-center justify-center gap-2 p-2.5 bg-stone-100 border border-stone-200 hover:border-stone-900 hover:text-stone-900 text-stone-800 transition-colors btn-press rounded-xl"
                 >
                   <span>𝕏</span> Twitter
                 </a>
@@ -1335,7 +1214,7 @@ export default function ProductPage({ updateCart }) {
               <button
                 type="button"
                 onClick={() => setShowShareModal(false)}
-                className="text-[11px] text-zinc-500 hover:text-zinc-300 uppercase tracking-widest cursor-pointer"
+                className="text-[13px] text-stone-500 hover:text-stone-700 cursor-pointer"
               >
                 {loc('Закрити вікно', 'Close window', 'Закрыть окно')}
               </button>

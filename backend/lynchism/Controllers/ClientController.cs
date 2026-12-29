@@ -16,20 +16,37 @@ namespace lynchism.Controllers
         private readonly EmailService _emailService;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _config;
+        private readonly AttemptLimiter _limiter;
+
+        private static readonly TimeSpan Quarter = TimeSpan.FromMinutes(15);
 
         public ClientController(
             ClientService clientService, 
             TokenService tokenService,
             EmailService emailService,
             IHttpClientFactory httpClientFactory,
-            IConfiguration config)
+            IConfiguration config,
+            AttemptLimiter limiter)
         {
+            _limiter = limiter;
             _clientService = clientService;
             _tokenService = tokenService;
             _emailService = emailService;
             _httpClientFactory = httpClientFactory;
             _config = config;
         }
+
+        private static string Norm(string? email) => (email ?? "").Trim().ToLowerInvariant();
+
+        private string Ip => HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        // Общий потолок на один адрес для входа, регистрации и восстановления
+        private bool IpAllowed() => _limiter.TryUse($"ip:{Ip}", 30, TimeSpan.FromMinutes(1));
+
+        private ObjectResult TooMany() => StatusCode(429, new
+        {
+            message = "Забагато спроб. Зачекайте 15 хвилин і спробуйте ще раз."
+        });
 
         [Authorize(Roles = "Admin")]
         [HttpGet("clients")]
@@ -184,6 +201,8 @@ namespace lynchism.Controllers
                 return BadRequest("Email is required");
             }
 
+            if (!IpAllowed() || !_limiter.TryUse($"regcode:{Norm(dto.Email)}", 3, Quarter)) return TooMany();
+
             var existing = await _clientService.GetClientByEmail(dto.Email);
             if (existing != null)
             {
@@ -250,6 +269,8 @@ namespace lynchism.Controllers
             {
                 return BadRequest("Email та код підтвердження обов'язкові.");
             }
+
+            if (!IpAllowed() || !_limiter.TryUse($"regverify:{Norm(dto.Email)}", 10, Quarter)) return TooMany();
 
             var pending = _clientService.GetPendingRegistration(dto.Email);
             if (pending == null)
@@ -335,6 +356,9 @@ namespace lynchism.Controllers
                 return BadRequest("Email is required");
             }
 
+            // Лимит до поиска аккаунта, чтобы по ответу нельзя было узнать, есть ли он
+            if (!IpAllowed() || !_limiter.TryUse($"forgot:{Norm(dto.Email)}", 3, Quarter)) return TooMany();
+
             var client = await _clientService.GetClientByEmail(dto.Email);
             if (client == null)
             {
@@ -349,6 +373,7 @@ namespace lynchism.Controllers
             Console.WriteLine($"==================================================\n");
 
             await _clientService.SetResetCode(dto.Email, code);
+            _limiter.Reset($"reset:{Norm(dto.Email)}");
 
             bool sent = false;
             try
@@ -384,6 +409,14 @@ namespace lynchism.Controllers
                 return BadRequest("Email, code and new password are required.");
             }
 
+            if (!IpAllowed()) return TooMany();
+            if (!_limiter.TryUse($"reset:{Norm(dto.Email)}", 5, Quarter))
+            {
+                // Пять неверных вариантов — код сгорает, нужен новый
+                await _clientService.ClearResetCode(dto.Email);
+                return TooMany();
+            }
+
             var (success, error) = await _clientService.ResetPasswordWithCode(dto.Email, dto.Code, dto.NewPassword);
             if (!success)
             {
@@ -396,8 +429,18 @@ namespace lynchism.Controllers
         [HttpPost("login")]
         public async Task<ActionResult> LoginClient(ClientLoginDTO credentials)
         {
+            var email = Norm(credentials.Email);
+            var key = $"login:{email}:{Ip}";
+            if (!IpAllowed()
+                || !_limiter.TryUse(key, 5, Quarter)
+                || !_limiter.TryUse($"login:{email}", 20, TimeSpan.FromHours(1)))
+            {
+                return TooMany();
+            }
+
             var client = await _clientService.ValidateUser(credentials);
             if (client == null) return Unauthorized("Invalid email or password");
+            _limiter.Reset(key);
 
             var newToken = _tokenService.GenerateToken(client);
             var newRefreshToken = _tokenService.GenerateRefreshToken();
