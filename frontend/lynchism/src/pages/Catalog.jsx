@@ -320,6 +320,11 @@ export default function Catalog() {
   };
 
   const activeTags = [
+    category !== "All" && category !== "" && {
+      key: "category",
+      label: categoryTabs.find(c => c.key.toLowerCase() === category.toLowerCase())?.label || category,
+      clear: () => handleCategoryChange("All")
+    },
     gender !== "All" && gender !== "" && {
       key: "gender",
       label: genderTabs.find(g => g.key.toLowerCase() === gender.toLowerCase())?.label || gender,
@@ -340,24 +345,8 @@ export default function Catalog() {
           <p className="mt-2 text-sm text-stone-600">{t("catalog_quote")}</p>
         </header>
 
-        {/* Липкая панель: категории, поиск, сортировка, фильтры */}
-        <div className="sticky top-[78px] sm:top-[84px] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 mt-5 py-3 space-y-3 bg-stone-50/95 backdrop-blur-md border-b border-stone-200">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {categoryTabs
-              .filter((tab) => tab.key === "All" || products.length === 0 || categoryCounts[tab.key] > 0 || category.toLowerCase() === tab.key.toLowerCase())
-              .map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => handleCategoryChange(tab.key)}
-                  className={`${chip(category.toLowerCase() === tab.key.toLowerCase())} shrink-0 whitespace-nowrap`}
-                >
-                  {tab.label}
-                  <span className="ml-1.5 opacity-50">{categoryCounts[tab.key] ?? 0}</span>
-                </button>
-              ))}
-          </div>
-
+        {/* Липкая панель: поиск, сортировка, фильтры */}
+        <div className="sticky top-[78px] sm:top-[84px] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 mt-5 py-3 bg-stone-50/95 backdrop-blur-md border-b border-stone-200">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0 lg:max-w-xs">
               <MagnifyingGlassIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
@@ -491,6 +480,29 @@ export default function Catalog() {
             </div>
 
             <div className="flex-1 overflow-y-auto overscroll-contain px-6 divide-y divide-stone-200">
+              <section className="py-5">
+                <h3 className="mb-3 text-sm font-bold text-stone-900">{loc("Категорія", "Category", "Категория")}</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {categoryTabs
+                    .filter((tab) => tab.key === "All" || products.length === 0 || categoryCounts[tab.key] > 0 || category.toLowerCase() === tab.key.toLowerCase())
+                    .map((tab) => {
+                      const on = category.toLowerCase() === tab.key.toLowerCase();
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => handleCategoryChange(tab.key)}
+                          className={`flex min-h-[3rem] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold leading-tight cursor-pointer btn-press transition-colors ${tab.key === "All" ? 'col-span-2' : ''} ${on ? 'bg-stone-900 border-stone-900 text-white' : 'border-stone-300 text-stone-800 hover:border-stone-900'}`}
+                        >
+                          <span>{tab.label}</span>
+                          <span className="opacity-50">{categoryCounts[tab.key] ?? 0}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </section>
+
               <section className="py-5">
                 <h3 className="mb-3 text-sm font-bold text-stone-900">{loc("Для кого", "Gender", "Для кого")}</h3>
                 <div className="grid grid-cols-4 gap-1 rounded-xl bg-stone-100 p-1">

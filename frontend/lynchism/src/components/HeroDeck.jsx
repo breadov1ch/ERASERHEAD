@@ -5,7 +5,16 @@ import { useTranslation } from '../i18n';
 import { useCurrency } from '../currency';
 
 const SWIPE = 70;       // px, после которых карточка уходит в конец стопки
+const MAX_DRAG = 110;   // px, дальше карточку не оттянуть
 const AUTOPLAY = 4500;  // мс
+
+/** До порога карточка идёт за курсором, дальше упирается всё сильнее и не уходит за MAX_DRAG. */
+const limitDrag = (dx) => {
+  const extra = Math.abs(dx) - SWIPE;
+  if (extra <= 0) return dx;
+  const room = MAX_DRAG - SWIPE;
+  return Math.sign(dx) * (SWIPE + room * (1 - Math.exp(-extra / room)));
+};
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -54,7 +63,7 @@ export default function HeroDeck({ items }) {
         // захватываем только при перетаскивании, иначе клик не дойдёт до ссылки
         e.currentTarget.setPointerCapture(e.pointerId);
       }
-      if (moved.current) setDrag(dx);
+      if (moved.current) setDrag(limitDrag(dx));
     }
     if (e.pointerType === 'mouse' && !reducedMotion()) {
       const box = e.currentTarget.getBoundingClientRect();

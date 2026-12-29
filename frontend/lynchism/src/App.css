@@ -397,6 +397,10 @@ input.border-b:focus-visible {
   border-color: rgb(var(--c-stone-900));
   box-shadow: 0 0 0 1px rgb(var(--c-stone-900));
 }
+.search-field input {
+  border-radius: 0; /* общее скругление 0.75rem срезает курсор у края поля и гнёт его в скобку */
+  padding-left: 4px;
+}
 .search-field input::placeholder {
   text-indent: 4px; /* иначе мигающий курсор налезает на первую букву подсказки */
 }
